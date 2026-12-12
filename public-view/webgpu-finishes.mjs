@@ -67,19 +67,22 @@ export function createFinishNodeMaterial(source,{steps=uniform(24),mobile=false}
  if(!data.metricInstancedUVs&&!data.publicFinish&&!data.wallCavity&&!data.siteSurface&&!data.floorRendering&&!kind&&!foliage&&!data.architecturalGlass&&!metallic)return source;
  if(data.architecturalGlass)return glassFinish(source);
  if(kind==='plaster'||data.architecturalCeiling)return createPaintNodeMaterial(source,{mobile});
- const physical=source.isMeshPhysicalMaterial||kind==='fabric'||kind==='wood'||kind==='stone'||data.floorRendering||data.publicFinish==='floor'||foliage||metallic||grass;
- // Phones: SSS foliage compiled to black silhouette cards on Mali WebGPU. Keep
- // the desktop SSS look; mobile uses a physical cutout with the same albedo.
- const useFoliageSSS=foliage&&!mobile;
- const material=useFoliageSSS?new MeshSSSNodeMaterial():physical?new MeshPhysicalNodeMaterial():new MeshStandardNodeMaterial();
+ // Phones: SSS and Physical foliage both crushed to black silhouette cards on
+ // Mali WebGPU (self-shadowed alpha cards + screen-space relief normals). Keep
+ // desktop SSS; mobile uses a lit Standard cutout with geometry normals.
+ const useFoliageSSS=foliage&&!mobile,useMobileFoliage=foliage&&mobile;
+ const physical=source.isMeshPhysicalMaterial||kind==='fabric'||kind==='wood'||kind==='stone'||data.floorRendering||data.publicFinish==='floor'||useFoliageSSS||metallic||grass;
+ const material=useFoliageSSS?new MeshSSSNodeMaterial():useMobileFoliage?new MeshStandardNodeMaterial():physical?new MeshPhysicalNodeMaterial():new MeshStandardNodeMaterial();
  if(source.isMeshPhysicalMaterial)material.copy(source);else MeshStandardMaterial.prototype.copy.call(material,source);
- material.isMeshStandardMaterial=true;if(physical)material.isMeshPhysicalMaterial=true;material.userData={...data,tslFinishRevision:177};
+ material.isMeshStandardMaterial=true;if(physical)material.isMeshPhysicalMaterial=true;material.userData={...data,tslFinishRevision:180};
  if(kind==='fabric'){const f=data.scanKind==='upholstery'?UPHOLSTERY_FINISH:null;material.sheen=f?f.sheen:.65;material.sheenRoughness=f?f.sheenRoughness:.4;material.sheenColor.set(f?f.sheenColor:'#e8e3da');if(f)material.specularIntensity=f.specularIntensity;material.clearcoat=0;material.metalness=0;}
  if(kind==='wood'){material.clearcoat=.2;material.clearcoatRoughness=.3;material.metalness=0;}
  if(kind==='stone'&&source.roughness<.5&&data.architecturalRole!=='worktop'){material.clearcoat=.12;material.clearcoatRoughness=.3;}
  if(useFoliageSSS){material.thicknessColorNode=reference('color','color');material.thicknessScaleNode=float(2);material.thicknessAttenuationNode=float(.18);material.thicknessAmbientNode=float(0);}
  const porcelain=porcelainProfile(data);let groutNode=null;
- let coordinates=grass?positionWorld.xz:data.metricInstancedUVs?metricUV():uv(),base=reference('color','color'),rough=reference('roughness','float'),height=float(0),normal=normalView;
+ // Impostor cards must not feed normalView into normalNode (circular) or run
+ // relief dFdx on paper-thin quads — both go black on tile-based Mali GPUs.
+ let coordinates=grass?positionWorld.xz:data.metricInstancedUVs?metricUV():uv(),base=reference('color','color'),rough=reference('roughness','float'),height=float(0),normal=useMobileFoliage?normalViewGeometry:normalView;
  const stone=data.publicFinish==='stone',floorSurface=data.floorRendering||data.publicFinish==='floor';
  if(stone)coordinates=parallaxUV(metricUV(),stoneHeight,.003,steps);
  else if(floorSurface){const {tile,joint}=porcelain;coordinates=parallaxUV(data.floorRendering?coordinates:positionWorld.xz,p=>floorHeight(p,tile,joint),.00022,steps);}
@@ -159,10 +162,14 @@ export function createFinishNodeMaterial(source,{steps=uniform(24),mobile=false}
   rough=mix(mix(rough.mul(.72),rough,fresnel),.92,groutNode);material.clearcoatNode=mix(.42,.28,fresnel).mul(float(1).sub(groutNode));
  }
  if(useFoliageSSS)material.thicknessColorNode=base.mul(.65);
+ // Scanned impostor atlases are intentionally dark (~sRGB 50). On phones the
+ // Standard path still needs a lift so cascade self-shadow residue cannot crush
+ // the crown to a black cutout.
+ if(useMobileFoliage&&(data.impostorRevision||['treeImpostor','shrubImpostor','hedgeFoliage'].includes(data.scanKind)))base=base.mul(1.45);
  // R190: a vec3 colorNode drops the map's alpha, so alpha-tested cutouts (tree/shrub
  // impostors, hedge cards) rendered as opaque squares. Feed the map alpha back in.
  if(source.map&&source.alphaTest>0){material.opacityNode=reference('opacity','float').mul(sample(source.map,coordinates).a);material.alphaTestNode=float(source.alphaTest);}
- material.colorNode=base;material.roughnessNode=rough;material.normalNode=reliefNormal(height,normal);bindTraditionalMaterial(material,source);return material;
+ material.colorNode=base;material.roughnessNode=rough;material.normalNode=useMobileFoliage?normal:reliefNormal(height,normal);bindTraditionalMaterial(material,source);return material;
 }
 export function createFinishAdapter({renderer,mobile=false}={}){
  const steps=uniform(photorealQuality({mobile}).pomSteps),converted=new Map(),bindings=new Map(),profileMaterials=new Set();let disposed=false;
@@ -172,5 +179,9 @@ export function createFinishAdapter({renderer,mobile=false}={}){
  const signature=m.map?.uuid+'|'+m.normalMap?.uuid+'|'+m.roughnessMap?.uuid+'|'+m.bumpMap?.uuid+'|'+m.lightMap?.uuid,cached=converted.get(m);
  if(cached&&cached.userData.sourceMaps!==signature&&cached!==m){cached.dispose();converted.delete(m);}
  if(!converted.has(m)){const next=copyGpuClipBinding(m,createFinishNodeMaterial(m,{steps,mobile}));if(next!==m)next.userData.sourceMaps=signature;converted.set(m,next);}return converted.get(m);};
- return {setQuality(profile){steps.value=photorealQuality({mobile,...profile}).pomSteps;},apply(root){if(disposed)return;const originals=new Map();root.traverse(o=>{if(o.material)originals.set(o,o.material);});prepareSceneGeometry(root);ensureLightMapUVs(root);for(const m of applyArchitecturalMaterials(root).values())profileMaterials.add(m);root.traverse(o=>{if(!o.material)return;const before=o.material,after=Array.isArray(before)?before.map(convert):convert(before);if(Array.isArray(before)?after.some((m,i)=>m!==before[i]):after!==before){if(!bindings.has(o))bindings.set(o,originals.get(o)||before);o.material=after;}});},dispose(){if(disposed)return;disposed=true;for(const [o,m]of bindings)o.material=m;for(const [s,m]of converted)if(m!==s)m.dispose();for(const m of profileMaterials)m.dispose();profileMaterials.clear();bindings.clear();converted.clear();}};
+ return {setQuality(profile){steps.value=photorealQuality({mobile,...profile}).pomSteps;},apply(root){if(disposed)return;const originals=new Map();root.traverse(o=>{if(o.material)originals.set(o,o.material);});prepareSceneGeometry(root);ensureLightMapUVs(root);for(const m of applyArchitecturalMaterials(root).values())profileMaterials.add(m);root.traverse(o=>{if(!o.material)return;const before=o.material,after=Array.isArray(before)?before.map(convert):convert(before);if(Array.isArray(before)?after.some((m,i)=>m!==before[i]):after!==before){if(!bindings.has(o))bindings.set(o,originals.get(o)||before);o.material=after;}
+  // Alpha-tested foliage cards self-shadow black on Mali's single cascade; contact
+  // footprints already mark the ground. Skip cast/receive on phone foliage cutouts.
+  if(mobile){const mats=[o.material].flat().filter(Boolean);if(mats.some(m=>m.userData?.foliage)){o.receiveShadow=false;if(mats.some(m=>(m.alphaTest??0)>0||m.alphaTestNode||m.userData?.impostorRevision))o.castShadow=false;}}
+ });},dispose(){if(disposed)return;disposed=true;for(const [o,m]of bindings)o.material=m;for(const [s,m]of converted)if(m!==s)m.dispose();for(const m of profileMaterials)m.dispose();profileMaterials.clear();bindings.clear();converted.clear();}};
 }

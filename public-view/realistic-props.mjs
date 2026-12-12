@@ -95,7 +95,10 @@ export function createRealisticProps({trees=[],cars=[],hedges=[],backdrop=[],mob
    // Allocate colour bindings and valid transforms before a detail tier is
    // first shown. Warmup can compile inactive tiers without fake objects.
    placements.forEach((p,i)=>{quaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP,p.angle);position.set(p.x,p.y,p.z);scale.set(...p.scale);matrix.compose(position,quaternion,scale);mesh.setMatrixAt(i,matrix);if(part.colorize)mesh.setColorAt(i,p.color);});
-   mesh.computeBoundingSphere();mesh.computeBoundingBox();mesh.count=0;mesh.visible=false;mesh.castShadow=part.shadow!==false;mesh.receiveShadow=true;mesh.userData={propType:type,detailTier:tier,propPart:part.name,...(model?{propModel:model}:{})};group.add(mesh);return {...part,mesh};
+   // R180: phone impostor crowns must not cast/receive the sun cascade — Mali
+   // self-shadows alpha cards to solid black; soft contact footprints remain.
+   const cutout=!!part.material?.userData?.foliage&&(part.material.alphaTest>0||part.colorize);
+   mesh.computeBoundingSphere();mesh.computeBoundingBox();mesh.count=0;mesh.visible=false;mesh.castShadow=cutout?!mobile&&part.shadow!==false:part.shadow!==false;mesh.receiveShadow=!mobile||!cutout;mesh.userData={propType:type,detailTier:tier,propPart:part.name,...(model?{propModel:model}:{})};group.add(mesh);return {...part,mesh};
   }));
   families.push({type,placements,levels,tiers,initialized:false});
  }

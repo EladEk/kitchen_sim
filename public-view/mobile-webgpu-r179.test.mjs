@@ -24,11 +24,11 @@ test('ensureLightMapUVs invents uv1 from uv when a lightMap is present',()=>{
  m.lightMap.dispose();m.dispose();g.dispose();
 });
 
-test('mobile WebGPU foliage is a physical cutout, not SSS; lawn keeps a photoscan path',()=>{
+test('mobile WebGPU foliage is a Standard cutout, not SSS; lawn keeps a photoscan path',()=>{
  const map=new THREE.Texture();map.userData.scanTechnique='photoscan';
  const leaves=new THREE.MeshStandardMaterial({color:'#ffffff',map,alphaTest:.5});leaves.userData={foliage:true};
  const phone=createFinishNodeMaterial(leaves,{mobile:true});
- assert.equal(phone.type,'MeshPhysicalNodeMaterial');assert(phone.opacityNode);assert(phone.alphaTestNode);
+ assert.equal(phone.type,'MeshStandardNodeMaterial');assert(phone.opacityNode);assert(phone.alphaTestNode);
  const grass=new THREE.MeshStandardMaterial({color:'#ffffff',map});grass.userData={siteSurface:'grass'};
  const lawn=createFinishNodeMaterial(grass,{mobile:true});assert(lawn.colorNode);assert.equal(lawn.type,'MeshPhysicalNodeMaterial');
  phone.dispose();lawn.dispose();leaves.dispose();grass.dispose();map.dispose();
