@@ -8,7 +8,9 @@ export function photorealQuality({mobile=false,tier=0,enhanced=false,capture=fal
   ssr:!mobile&&t<2,ssrScale:t===0?.5:.35,ssrQuality:t===0?.35:.18,
   gi:!mobile&&t===0&&enhanced,
   temporal:t===0||(!mobile&&t===1),bloom:t<2,
-  cascades:mobile?2:3,
+  // Tier 1+ phones keep a single cascade: two maps roughly doubled outdoor
+  // draw calls on Mali while the second cascade added little near-building detail.
+  cascades:mobile?(t>=1?1:2):3,
   shadowSize:capture?4096:(mobile?[1024,1024,512,512]:[2048,2048,1024,512])[t],
   shadowSamples:capture?16:(mobile?[8,6,4,4]:[16,12,8,4])[t],
   blockerSamples:capture?8:t<2?(mobile?4:8):0,

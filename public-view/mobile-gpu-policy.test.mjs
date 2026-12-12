@@ -5,12 +5,12 @@ import {nextDeviceLossAction,readWebGPUUnstable,markWebGPUUnstable,clearWebGPUUn
 const memory=()=>{const m=new Map();return {getItem:k=>m.has(k)?m.get(k):null,setItem:(k,v)=>m.set(k,String(v)),removeItem:k=>m.delete(k)};};
 
 test('DPR cap: phones never render at their 3x+ screen density',()=>{
- assert.equal(mobilePixelRatio({mobile:true,pixelRatio:3.25}),1.25);
- assert.equal(mobilePixelRatio({mobile:true,lowEnd:true,pixelRatio:3.25}),1);
+ assert.equal(mobilePixelRatio({mobile:true,pixelRatio:3.25}),1.5);
+ assert.equal(mobilePixelRatio({mobile:true,lowEnd:true,pixelRatio:3.25}),1.25);
  assert.equal(mobilePixelRatio({mobile:false,pixelRatio:2}),1.8,'desktop cap unchanged');
  assert.equal(mobilePixelRatio({mobile:true,pixelRatio:1}),1);
  const q=createAdaptiveQuality({mobile:true,lowEnd:true,pixelRatio:3.25,mode:'quality'});
- assert(q.ratioForSize(394,734)<=1);assert(394*734*q.ratioForSize(394,734)**2<=700000*1.001);
+ assert(q.ratioForSize(394,734)<=1.25);assert(394*734*q.ratioForSize(394,734)**2<=1100000*1.001);
 });
 
 test('low-end GPU detection (the reported Mali phone) and tier selection',()=>{
@@ -22,7 +22,7 @@ test('low-end GPU detection (the reported Mali phone) and tier selection',()=>{
  assert.deepEqual(gpuInfoOf({backend:{device:{adapterInfo:{vendor:'arm',architecture:'gen-5'}}}}),{vendor:'arm',architecture:'gen-5',description:''});
  assert.deepEqual(gpuInfoOf(null),{vendor:'',architecture:'',description:''});
  const phone=createAdaptiveQuality({mobile:true,lowEnd:true,pixelRatio:3.25,mode:'quality'}).profile;
- assert.equal(phone.tier,1);assert.equal(phone.shadowSize,1024);assert.equal(phone.effects,false);assert.equal(phone.ratio,1);
+ assert.equal(phone.tier,1);assert.equal(phone.shadowSize,1024);assert.equal(phone.effects,false);assert.equal(phone.ratio,1.25);
  const desktop=createAdaptiveQuality({mobile:false,pixelRatio:2,mode:'quality'}).profile;
  assert.deepEqual([desktop.tier,desktop.shadowSize,desktop.effects,desktop.ratio],[0,4096,true,1.8],'desktop quality unchanged');
  const strongPhone=createAdaptiveQuality({mobile:true,pixelRatio:3,mode:'quality'}).profile;

@@ -4,7 +4,7 @@ export function createArchitecturalPresentation(renderer,scene,camera,{mobile=fa
  let pipeline=null,width=1,height=1,previous=0,slow=0,fast=0,reducedUntil=0,failed=false,disposed=false,checkGL=false,enhancedState=false,tier=0;
  const stats={created:0,released:0};
  const drop=()=>{if(!pipeline)return;const old=pipeline;pipeline=null;stats.released++;release(old);renderer.setRenderTarget(null);};
- const size=()=>{const ratio=Math.min(renderer.getPixelRatio(),mobile?1.1:1.75,Math.sqrt((mobile?800000:2400000)/(width*height)));pipeline?.resize(Math.max(1,Math.round(width*ratio)),Math.max(1,Math.round(height*ratio)));checkGL=true;};
+ const size=()=>{const ratio=Math.min(renderer.getPixelRatio(),mobile?1.35:1.75,Math.sqrt((mobile?1200000:2400000)/(width*height)));pipeline?.resize(Math.max(1,Math.round(width*ratio)),Math.max(1,Math.round(height*ratio)));checkGL=true;};
  const ensure=enhanced=>{enhanced=enhanced&&!mobile;if(enhancedState!==enhanced){enhancedState=enhanced;if(!renderer.isWebGPURenderer)drop();}if(!pipeline){pipeline=pipelineFactory(renderer,scene,camera,{mobile,enhanced,tier});stats.created++;size();}};
  return {stats,setQuality(profile){if(tier!==profile.tier){tier=profile.tier;if(renderer.isWebGPURenderer)pipeline?.setQuality?.({tier,enhanced:enhancedState});else drop();}},reconfigure(){drop();},resetHistory(){pipeline?.resetHistory?.();},resize(w,h){width=Math.max(1,w);height=Math.max(1,h);size();},suspend(){previous=0;slow=fast=0;drop();},trim(now=performance.now()){reducedUntil=now+15000;slow=fast=0;drop();},
  async prepare(key,warmup,{effects=true,enhanced=false,...options}={}){

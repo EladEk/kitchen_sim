@@ -23,7 +23,9 @@ export function scanKindFor(data,scans){
 export function createScanMaterialController({scans,mobile=false,signal,loader=loadSurfaceTexture}={}){
  const maps=new Map(),sharedTextures=new Map(),owned=new Set(),bound=new Set(),pending=new Set();let disposed=false;
  async function decodeChannel(p,channel,max,onProgress=()=>{}){
-  const texture=await loader(p[channel],{signal,pending,onProgress});if(!texture||disposed){texture?.dispose();return null;}
+  // Alpha cutout atlases need a reliable alpha channel; mobile WebGPU + Basis
+  // ASTC has dropped it on Mali, producing opaque black impostor cards.
+  const texture=await loader(p[channel],{signal,pending,onProgress,preferRaster:!!(mobile&&p.atlas&&channel==='color')});if(!texture||disposed){texture?.dispose();return null;}
   const source=texture.image;
   if(!texture.isCompressedTexture&&typeof document!=='undefined'&&(channel==='color'&&!p.naturalColor&&!p.colorMean||Math.max(source.width,source.height)>max)){const canvas=document.createElement('canvas'),ratio=Math.min(1,max/Math.max(source.width,source.height));canvas.width=Math.max(1,Math.round(source.width*ratio));canvas.height=Math.max(1,Math.round(source.height*ratio));const context=canvas.getContext('2d');if(context){context.drawImage(source,0,0,canvas.width,canvas.height);if(channel==='color'&&!p.naturalColor&&!p.colorMean){
     // Remove the scan's average tint, retaining measured grain and weave.
