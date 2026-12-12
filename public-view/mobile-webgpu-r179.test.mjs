@@ -12,7 +12,7 @@ test('district merges retain uv1 for lightmapped apartment geometry',()=>{
  g.setAttribute('uv1',new THREE.Float32BufferAttribute(new Float32Array(n*2).fill(.35),2));
  const merged=mergeDistrictParts([{geometry:g,matrix:new THREE.Matrix4().makeTranslation(2,0,0)}]);
  assert(merged.attributes.uv1,'uv1 must survive the district batch');
- assert.equal(merged.attributes.uv1.getX(0),.35);
+ assert.ok(Math.abs(merged.attributes.uv1.getX(0)-.35)<1e-6);
  merged.dispose();g.dispose();
 });
 
