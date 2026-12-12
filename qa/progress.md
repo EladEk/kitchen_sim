@@ -13,8 +13,10 @@
 
 ## Verification
 - Targeted MEP/electrical/lighting/kitchen tests: pass (53/53).
-- Full `npm test` / Clean export: pending after this commit.
+- `npm test`: 178/179 pass. The single failure is pre-existing
+  `webgpu-preparation-r182.test.mjs` (`getShadowMaterial` colorNode reference
+  equality); unrelated to contractor MEP and fails in isolation on this branch.
+- `npm run build`: pass.
 
 ## Remaining
-- Run full `npm test` and `scripts/export-clean-source.mjs`.
-- Open PR with discrepancy report.
+- Clean export + PR with discrepancy report.
