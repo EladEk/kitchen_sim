@@ -10,9 +10,10 @@ import {closeAllStudioOpenings} from './studio-state.mjs';
 const near=(a,b)=>assert(Math.abs(a-b)<1e-5,`${a} ≈ ${b}`);
 
 test('every electrical observation has stable identity, source evidence, and explicit estimate flags',()=>{
- assert.equal(E.points.length,56);assert.equal(new Set(E.points.map(p=>p.id)).size,E.points.length);
+ assert.equal(E.photoCount,56);assert.equal(new Set(E.points.map(p=>p.id)).size,E.points.length);assert(E.planCount>0);
  for(const p of E.points){
   assert(electricalPoint(p.id)===p);assert(ELECTRICAL_KINDS[p.kind]);assert(ROOMS.some(r=>r.id===p.roomId));assert(p.positionInferred);assert(p.dimensionsInferred);
+  if(p.status==='plan'){assert.equal(p.evidence.length,0);assert.equal(p.source,'contractor-mep');continue;}
   assert(p.evidence.length>0);for(const e of p.evidence){assert(ELECTRICAL_REFERENCES.some(s=>s.page===e.page));const [x,y,w,h]=e.rect;assert(x>=0&&y>=0&&w>0&&h>0&&x+w<=1&&y+h<=1,`${p.label} has a source-normalized rectangle`);}
   if(['bedroom-a','bedroom-b','bedroom-c'].includes(p.roomId))assert.equal(p.roomInferred,false,'numbered room assignment confirmed by owner');
  }
@@ -67,7 +68,7 @@ test('duplicate source views share one ID and source images, video times and pro
 
 test('the additional 277903 photo has five established IDs, retains original bytes and does not count hidden sockets or a reattached video twice',()=>{
  const source=ELECTRICAL_REFERENCES.find(r=>r.page===21),bytes=readFileSync(new URL(`../public${source.image}`,import.meta.url));assert.equal(createHash('sha256').update(bytes).digest('hex'),source.sha256);assert.equal(source.width,1536);assert.equal(source.height,1152);
- const ids=E.points.filter(p=>p.evidence.some(e=>e.page===21)).map(p=>p.label);assert.deepEqual(ids,['K06','K08','K09','K10','H02']);assert.equal(E.points.length,56);assert(!E.points.find(p=>p.label==='K07').evidence.some(e=>e.page===21));
+ const ids=E.points.filter(p=>p.evidence.some(e=>e.page===21)).map(p=>p.label);assert.deepEqual(ids,['K06','K08','K09','K10','H02']);assert.equal(E.photoCount,56);assert(!E.points.find(p=>p.label==='K07').evidence.some(e=>e.page===21));
  const boxes=E.points.flatMap(p=>p.evidence.filter(e=>e.page===21).map(e=>({label:p.label,rect:e.rect})));for(const a of boxes)for(const b of boxes.filter(b=>b!==a)){const [x,y,w,h]=a.rect,[u,v,s,t]=b.rect;assert(Math.min(x+w,u+s)<=Math.max(x,u)||Math.min(y+h,v+t)<=Math.max(y,v));}
  const provenance=JSON.parse(readFileSync(new URL('../public/house/electrical/provenance.json',import.meta.url)));assert.equal(provenance.items.find(i=>i.file==='kitchen-hall-277903.jpg').sha256,source.sha256);const video=readFileSync(new URL('../public/house/photos/walkthrough.mp4',import.meta.url));assert.equal(createHash('sha256').update(video).digest('hex'),provenance.additionalReview.portableVideoSha256);
  for(const id of ['K06','K08','K09','K10'])assert(E.points.find(p=>p.label===id).evidence.some(e=>e.page===1),'earlier evidence remains accessible');

@@ -18,7 +18,8 @@ export function fixtureConnection(f,offset,walls,openings=[]){
 
 export function servicePlacementIssues(p,walls,openings=[]){
  const position=p.observedPosition||p.position,height=p.observedHeight||p.height,wall=walls.find(w=>w.id===p.wallId);
- if(!wall)return p.placementBasis==='fixture-back'?[]:['missing-wall'];
+ // Floor stacks / PDF-anchored contractor drains have no host wall faceplate.
+ if(!wall)return p.placementBasis==='fixture-back'||(p.status==='plan'&&p.pdf)?[]:['missing-wall'];
  const vertical=Math.abs(wall.a[0]-wall.b[0])<1e-6,along=position[vertical?2:0],issues=[];
  if(along<wall.a[vertical?1:0]-.001||along>wall.b[vertical?1:0]+.001)issues.push('outside-wall-span');
  for(const o of openings.filter(o=>o.wallId===wall.id))if(along>o.start&&along<o.end&&height>o.sill&&height<o.sill+o.height)issues.push(`inside-opening:${o.id}`);

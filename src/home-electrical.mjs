@@ -1,8 +1,11 @@
 // Visual inventory, not an electrical drawing or a measured installation survey.
 // One ID denotes a visible box/cluster, never an inferred circuit or purchase quantity.
+// Contractor-plan points (status:'plan') are merged from contractor-mep.mjs and remain
+// estimates aligned to the RG1 walls — they do not replace photographed faceplates.
 import {applyKitchenElectricalRelocation} from './kitchen-electrical-relocation.mjs';
 import {SERVICE_COLORS} from './service-colors.mjs';
 import {WATER_STYLE} from './home-water.mjs';
+import {createContractorElectricalLayout} from './contractor-mep.mjs';
 export const ELECTRICAL_KINDS={
  outlet:{he:'שקע חשמל',en:'Power socket',color:SERVICE_COLORS.outlet,symbol:'P'},
  control:{he:'מפסק / בקרה — זיהוי משוער',en:'Possible switch / control',color:SERVICE_COLORS.control,symbol:'S'},
@@ -114,15 +117,16 @@ export const ELECTRICAL_OBSERVATIONS=[
 ];
 
 export function createElectricalLayout(point,walls,{kitchenAnchor=point(1260.78,357.52)}={}){
- const points=ELECTRICAL_OBSERVATIONS.map(o=>{
+ const photoPoints=ELECTRICAL_OBSERVATIONS.map(o=>{
   const w=walls.find(w=>w.id===o.wallId);if(!w)throw Error(`Missing electrical wall ${o.wallId}`);
   const vertical=Math.abs(w.a[0]-w.b[0])<.001,along=vertical?point(606,o.along)[1]:point(o.along,45.7)[0],offset=o.side*(w.thickness/2+.033);
   const position=vertical?[w.a[0]+offset,o.height,along]:[along,o.height,w.a[1]+offset],normal=vertical?[o.side,0]:[0,o.side];
-  return applyKitchenElectricalRelocation({...o,position,normal,vertical,width:o.width||.09,depth:.018,boxHeight:o.boxHeight||.085,electrical:true,source:'electrical-survey',page:o.evidence[0].page,dimensionsInferred:true,positionInferred:true},kitchenAnchor);
+  return applyKitchenElectricalRelocation({...o,position,normal,vertical,width:o.width||.09,depth:.018,boxHeight:o.boxHeight||.085,electrical:true,status:o.status||'observed',source:'electrical-survey',page:o.evidence[0].page,dimensionsInferred:true,positionInferred:true},kitchenAnchor);
  });
- return {points,reviewedVideo:{file:'277904.mp4',duration:32.332896,samplingSeconds:.5,targetedSamplingSeconds:.25,reviewRevision:39,sha256:'f29792fe1aa136a45b9902e9328698468627c4c8209e6a805a462de800108d45'},excluded:['ceiling lights','water and gas outlets','drains','ventilation covers','cistern flush plates']};
+ const planPoints=createContractorElectricalLayout(point,walls);
+ return {points:[...photoPoints,...planPoints],photoCount:photoPoints.length,planCount:planPoints.length,reviewedVideo:{file:'277904.mp4',duration:32.332896,samplingSeconds:.5,targetedSamplingSeconds:.25,reviewRevision:39,sha256:'f29792fe1aa136a45b9902e9328698468627c4c8209e6a805a462de800108d45'},excluded:['ceiling lights','water and gas outlets','drains','ventilation covers','cistern flush plates']};
 }
-export const electricalVisible=(p,settings)=>settings.showElectrical!==false&&(!p.roomInferred||settings.electricalInferred!==false);
+export const electricalVisible=(p,settings)=>settings.showElectrical!==false&&(!p.roomInferred||settings.electricalInferred!==false)&&(p.status!=='plan'||settings.showContractorMep!==false);
 // Separate stacked-height or adjacent boxes in the SVG, with leaders to the
 // unchanged wall anchor. No 3D position or observed source rectangle is moved.
 export function electricalPlanMarkers(points){

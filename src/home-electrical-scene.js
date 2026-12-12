@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import {ELECTRICAL_LAYOUT} from './home-model.mjs';
 import {ELECTRICAL_KINDS,electricalVisible} from './home-electrical.mjs';
-import {waterVisible,WATER_STYLE} from './home-water.mjs';
+import {waterVisible,WATER_STYLE,waterStyle} from './home-water.mjs';
 
 export function buildElectricalPoints({group,box,cylinder,mat,resources,settings,points=ELECTRICAL_LAYOUT.points}){
  const groups=new Map(),fixtures=settings.electricalPresentation!=='markers',ivory=mat('#f7f7f3',{roughness:.34}),rim=mat('#d7dad5',{roughness:.5}),ink=mat('#28312d');
@@ -40,12 +40,17 @@ export function buildWaterPoints({group,box,cylinder,mat,resources,settings,poin
  const groups=new Map(),blue=mat(WATER_STYLE.color,{roughness:.4,metalness:.15}),steel=mat('#bac3c5',{metalness:.75,roughness:.27}),dark=mat('#163b61'),fixtures=settings.electricalPresentation!=='markers';
  for(const e of points){
 
-  const p=new THREE.Group(),[x,y,z]=e.position,n=e.normal,data={action:'building',buildingId:e.id,electricalId:e.id,waterId:e.id};
-  p.position.set(x,y,z);p.rotation.y=Math.atan2(n[0],n[1]);p.visible=waterVisible(e,settings);p.userData={hasFixture:Boolean(fixtures),servicePoint:e,serviceLayer:'water',...data,inspectionView:{from:[x+n[0]*1.15,Math.max(1.1,y+.25),z+n[1]*1.15],target:[x,y,z]}};group.add(p);groups.set(e.id,p);
+  const p=new THREE.Group(),[x,y,z]=e.position,n=e.normal||[0,1],style=waterStyle(e),tone=mat(style.color,{roughness:.4,metalness:.18}),data={action:'building',buildingId:e.id,electricalId:e.id,waterId:e.id};
+  p.position.set(x,y,z);p.rotation.y=Math.atan2(n[0],n[1]);p.visible=waterVisible(e,settings);p.userData={hasFixture:Boolean(fixtures),servicePoint:e,serviceLayer:'water',...data,inspectionView:{from:[x+(n[0]||0)*1.15,Math.max(1.1,y+.25),z+(n[1]||0)*1.15],target:[x,y,z]}};group.add(p);groups.set(e.id,p);
   const round=(z,r,h,material,part,cx=0)=>{const m=cylinder(cx,0,z,r,h,material,p,{...data,part});m.rotation.x=Math.PI/2;return m;};
-  for(const cx of e.clusterSpacing?[-e.clusterSpacing,e.clusterSpacing]:[0]){round(0,.032,.009,blue,'water-escutcheon',cx);round(.018,.014,.035,steel,'water-valve-body',cx);round(.038,.018,.012,dark,'water-valve-outlet',cx);box(cx,.022,.021,.052,.011,.016,blue,p,{...data,part:'water-valve-handle'});}
-  {const geo=new THREE.RingGeometry(.052,.055,32);resources.push(geo);const material=mat(WATER_STYLE.color,{side:THREE.DoubleSide,depthTest:fixtures,depthWrite:false}),ring=new THREE.Mesh(geo,material);ring.position.z=.049;ring.renderOrder=fixtures?1:30;ring.userData={...data,part:'electrical-highlight'};p.add(ring);}
-  const pick=round(.025,.064,.006,mat(WATER_STYLE.color,{transparent:true,opacity:0,depthTest:fixtures,depthWrite:false}),'electrical-annotation-hit');pick.castShadow=false;
+  if(e.drain||e.kind==='stack'||e.kind==='drain'||e.kind==='ac-drain'){
+   const r=(e.diameter||50)/2000;
+   round(0,Math.max(r,.028),.012,tone,'water-escutcheon');
+   const pipe=cylinder(0,e.kind==='stack'?.2:0,0,Math.max(r*.85,.02),e.kind==='stack'?.4:.08,steel,p,{...data,part:'drain-pipe'});
+   if(e.kind!=='stack')pipe.rotation.x=Math.PI/2;
+  }else for(const cx of e.clusterSpacing?[-e.clusterSpacing,e.clusterSpacing]:[0]){round(0,.032,.009,blue,'water-escutcheon',cx);round(.018,.014,.035,steel,'water-valve-body',cx);round(.038,.018,.012,dark,'water-valve-outlet',cx);box(cx,.022,.021,.052,.011,.016,blue,p,{...data,part:'water-valve-handle'});}
+  {const geo=new THREE.RingGeometry(.052,.055,32);resources.push(geo);const material=mat(style.color,{side:THREE.DoubleSide,depthTest:fixtures,depthWrite:false}),ring=new THREE.Mesh(geo,material);ring.position.z=.049;ring.renderOrder=fixtures?1:30;ring.userData={...data,part:'electrical-highlight'};p.add(ring);}
+  const pick=round(.025,.064,.006,mat(style.color,{transparent:true,opacity:0,depthTest:fixtures,depthWrite:false}),'electrical-annotation-hit');pick.castShadow=false;
  }
  return groups;
 }
