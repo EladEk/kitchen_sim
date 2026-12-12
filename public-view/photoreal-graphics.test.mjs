@@ -35,7 +35,7 @@ test('node conversion retains chosen colours and physical glass, adds cloth shee
   m.dispose();source.dispose();
  }
  const mobileFoliage=new T.MeshStandardMaterial({color:'#647361',map:new T.Texture(),alphaTest:.5,roughness:.9});mobileFoliage.userData={foliage:true};
- const phone=createFinishNodeMaterial(mobileFoliage,{mobile:true});assert.equal(phone.type,'MeshPhysicalNodeMaterial');assert(phone.opacityNode&&phone.alphaTestNode);assert(!phone.thicknessColorNode);phone.dispose();mobileFoliage.map.dispose();mobileFoliage.dispose();
+ const phone=createFinishNodeMaterial(mobileFoliage,{mobile:true});assert.equal(phone.type,'MeshStandardNodeMaterial');assert(phone.opacityNode&&phone.alphaTestNode);assert(!phone.thicknessColorNode);assert(!phone.isMeshPhysicalMaterial);phone.dispose();mobileFoliage.map.dispose();mobileFoliage.dispose();
 });
 
 test('shared adapted materials survive quality changes and restore/dispose exactly once',()=>{
