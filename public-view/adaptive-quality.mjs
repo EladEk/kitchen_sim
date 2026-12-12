@@ -13,14 +13,15 @@ export function isLowEndGpu({mobile=false,vendor='',architecture='',description=
 export function gpuInfoOf(renderer){
  try{const b=renderer?.backend,info=b?.device?.adapterInfo||b?.adapter?.info||{};return {vendor:info.vendor||'',architecture:info.architecture||'',description:info.description||''};}catch{return {vendor:'',architecture:'',description:''};}
 }
-// Effective device-pixel cap: phones never render above 1.25x (1.0x on low-end
-// GPUs) regardless of a 3x+ screen, and a pixel budget bounds the target size.
+// Effective device-pixel cap: phones never match a 3x+ panel 1:1. Low-end still
+// gets 1.25x (was 1.0x) so a 3.25 DPR Mali phone is not a soft 394×734 blob;
+// stronger phones may reach 1.5x. A separate pixel budget still bounds size.
 export function mobilePixelRatio({mobile=false,lowEnd=false,pixelRatio=1}={}){
- return Math.min(Number(pixelRatio)||1,2,mobile?(lowEnd?1:1.25):1.8);
+ return Math.min(Number(pixelRatio)||1,2,mobile?(lowEnd?1.25:1.5):1.8);
 }
 export function createAdaptiveQuality({mobile=false,pixelRatio=1,mode='auto',lowEnd=false}={}){
  lowEnd=!!(mobile&&lowEnd);
- let scale=mobile?.84:1,guard=1,previous=0,average=0,slow=0,fast=0,settling=2500,currentMode=['auto','quality','performance'].includes(mode)?mode:'auto';
+ let scale=mobile?.92:1,guard=1,previous=0,average=0,slow=0,fast=0,settling=2500,currentMode=['auto','quality','performance'].includes(mode)?mode:'auto';
  const maximum=mobilePixelRatio({mobile,lowEnd,pixelRatio});
  function profile(){
   // Phones keep a safety guard even in "quality": sustained multi-second frames step it down.
@@ -30,11 +31,11 @@ export function createAdaptiveQuality({mobile=false,pixelRatio=1,mode='auto',low
   // Low-end mobile: no screen-space GI/AO/SSR or room reflection probes (large
   // half-float targets); desktop keeps effects through tier 1 exactly as before.
   const effects=lowEnd?false:tier<2;
-  return {scale:value,tier,lowEnd,ratio:Math.max(.6,maximum*Math.min(1,value)),shadowSize:(lowEnd?[1024,1024,512,512]:mobile?[2048,1024,1024,512]:[4096,2048,1024,512])[tier],shadowInterval:[0,50,90,140][tier],detailScale:[1,.85,.65,.5][tier],effects};
+  return {scale:value,tier,lowEnd,ratio:Math.max(.7,maximum*Math.min(1,value)),shadowSize:(lowEnd?[1024,1024,512,512]:mobile?[2048,1024,1024,512]:[4096,2048,1024,512])[tier],shadowInterval:[0,50,90,140][tier],detailScale:[1,.85,.65,.5][tier],effects};
  }
  return {
   get profile(){return profile();},get mode(){return currentMode;},
-  ratioForSize(width,height){return Math.min(profile().ratio,Math.sqrt((lowEnd?700000:mobile?1400000:3200000)/Math.max(1,width*height)));},
+  ratioForSize(width,height){return Math.min(profile().ratio,Math.sqrt((lowEnd?1100000:mobile?1800000:3200000)/Math.max(1,width*height)));},
   setMode(value){currentMode=['auto','quality','performance'].includes(value)?value:'auto';this.reset();return profile();},
   reset(){previous=0;average=slow=fast=0;settling=2500;},
   sample(now,{paused=false,xr=false}={}){
@@ -55,7 +56,7 @@ export function createAdaptiveQuality({mobile=false,pixelRatio=1,mode='auto',low
    fast=average<good?fast+dt:0;
    const before=scale;
    if(slow>1900){scale=clamp(Math.round((scale-.08)*100)/100,.58,1);slow=fast=0;settling=1700;}
-   else if(fast>12000){scale=clamp(Math.round((scale+.04)*100)/100,.58,mobile?.84:1);slow=fast=0;settling=2500;}
+   else if(fast>12000){scale=clamp(Math.round((scale+.04)*100)/100,.58,mobile?.92:1);slow=fast=0;settling=2500;}
    return scale!==before;
   }
  };

@@ -8,7 +8,7 @@ import {createPaintNodeMaterial} from './paint-finish.mjs';
 import {wallCavityNodes} from './wall-cavity-nodes.mjs';
 import {FACADE_COURSES} from '../src/facade-finish.mjs';
 import {MeshPhysicalNodeMaterial,MeshStandardNodeMaterial,MeshSSSNodeMaterial} from 'three/webgpu';
-import {Color,MeshStandardMaterial} from 'three';
+import {Color,Float32BufferAttribute,MeshStandardMaterial} from 'three';
 import {bindTraditionalMaterial} from '../src/traditional-material.mjs';
 import {photorealQuality,sharpenMaterialTextures,textureAnisotropy} from './photoreal-quality.mjs';
 import {cellHash,valueNoise2} from './material-noise-nodes.mjs';
@@ -16,6 +16,18 @@ import {porcelainProfile} from '../src/architectural-materials.mjs';
 import {DRY_PORCELAIN} from '../src/floor-appearance.mjs';
 import {parallaxUV,stoneHeight,floorHeight,stochasticTexture,triplanarTexture} from './webgpu-relief.mjs';
 import {Fn,vec2,vec3,float,uniform,positionWorld,positionView,normalView,normalWorldGeometry,normalViewGeometry,uv,texture,normalMap,bumpMap,mix,min,max,abs,fract,floor,sin,dot,smoothstep,select} from 'three/tsl';
+// LightMap textures sample uv1 (channel 1). District merges and some editor
+// copies can lose that attribute; invent a stable fallback so NodeBuilder does
+// not spam AttributeNode warnings or sample a const (0,0) corner forever.
+export function ensureLightMapUVs(root){
+ root?.traverse?.(o=>{
+  if(!o.isMesh&&!o.isInstancedMesh||!o.geometry)return;
+  const needs=[o.material].flat().some(m=>m?.lightMap);if(!needs||o.geometry.getAttribute('uv1'))return;
+  const uv=o.geometry.getAttribute('uv'),n=o.geometry.getAttribute('position')?.count||0;
+  if(uv)o.geometry.setAttribute('uv1',uv.clone());
+  else if(n)o.geometry.setAttribute('uv1',new Float32BufferAttribute(new Float32Array(n*2),2));
+ });
+}
 const hash=p=>fract(sin(dot(p,vec2(127.1,311.7))).mul(43758.5453));
 const footprint=p=>abs(p.dFdx()).add(abs(p.dFdy())).max(.000001);
 const coverage=(d,p,h,period)=>mix(float(h).add(p.mul(.5)).sub(d).div(p).clamp().sub(float(-h).add(p.mul(.5)).sub(d).div(p).clamp()),h*2/period,smoothstep(period*.35,period,p));
@@ -56,13 +68,16 @@ export function createFinishNodeMaterial(source,{steps=uniform(24),mobile=false}
  if(data.architecturalGlass)return glassFinish(source);
  if(kind==='plaster'||data.architecturalCeiling)return createPaintNodeMaterial(source,{mobile});
  const physical=source.isMeshPhysicalMaterial||kind==='fabric'||kind==='wood'||kind==='stone'||data.floorRendering||data.publicFinish==='floor'||foliage||metallic||grass;
- const material=foliage?new MeshSSSNodeMaterial():physical?new MeshPhysicalNodeMaterial():new MeshStandardNodeMaterial();
+ // Phones: SSS foliage compiled to black silhouette cards on Mali WebGPU. Keep
+ // the desktop SSS look; mobile uses a physical cutout with the same albedo.
+ const useFoliageSSS=foliage&&!mobile;
+ const material=useFoliageSSS?new MeshSSSNodeMaterial():physical?new MeshPhysicalNodeMaterial():new MeshStandardNodeMaterial();
  if(source.isMeshPhysicalMaterial)material.copy(source);else MeshStandardMaterial.prototype.copy.call(material,source);
  material.isMeshStandardMaterial=true;if(physical)material.isMeshPhysicalMaterial=true;material.userData={...data,tslFinishRevision:177};
  if(kind==='fabric'){const f=data.scanKind==='upholstery'?UPHOLSTERY_FINISH:null;material.sheen=f?f.sheen:.65;material.sheenRoughness=f?f.sheenRoughness:.4;material.sheenColor.set(f?f.sheenColor:'#e8e3da');if(f)material.specularIntensity=f.specularIntensity;material.clearcoat=0;material.metalness=0;}
  if(kind==='wood'){material.clearcoat=.2;material.clearcoatRoughness=.3;material.metalness=0;}
  if(kind==='stone'&&source.roughness<.5&&data.architecturalRole!=='worktop'){material.clearcoat=.12;material.clearcoatRoughness=.3;}
- if(foliage){material.thicknessColorNode=reference('color','color');material.thicknessScaleNode=float(2);material.thicknessAttenuationNode=float(.18);material.thicknessAmbientNode=float(0);}
+ if(useFoliageSSS){material.thicknessColorNode=reference('color','color');material.thicknessScaleNode=float(2);material.thicknessAttenuationNode=float(.18);material.thicknessAmbientNode=float(0);}
  const porcelain=porcelainProfile(data);let groutNode=null;
  let coordinates=grass?positionWorld.xz:data.metricInstancedUVs?metricUV():uv(),base=reference('color','color'),rough=reference('roughness','float'),height=float(0),normal=normalView;
  const stone=data.publicFinish==='stone',floorSurface=data.floorRendering||data.publicFinish==='floor';
@@ -113,8 +128,10 @@ export function createFinishNodeMaterial(source,{steps=uniform(24),mobile=false}
  if(grass){
   const p=positionWorld.xz,px=max(footprint(p).x,footprint(p).y);
   const fineFade=float(1).sub(smoothstep(.003,.022,px)),tuftFade=float(1).sub(smoothstep(.018,.14,px));
-  const rawBlade=turfBladeHeight(p),clump=valueNoise2(p.mul(14));
-  const bladeH=mix(float(.58),mix(clump,rawBlade,fineFade),tuftFade),meadow=valueNoise2(p.mul(.35)).sub(.5);
+  // Mobile: skip the dense procedural blade lattice (many dFdx/noise ops) that
+  // bloated Mali shader compile and sometimes left the lawn as an unshaded white
+  // slab when the graph failed. Keep the photographed albedo + light macro.
+  const bladeH=mobile?mix(float(.55),valueNoise2(p.mul(18)),tuftFade):(()=>{const rawBlade=turfBladeHeight(p),clump=valueNoise2(p.mul(14));return mix(float(.58),mix(clump,rawBlade,fineFade),tuftFade);})(),meadow=valueNoise2(p.mul(.35)).sub(.5);
   if(source.map?.userData?.scanTechnique==='photoscan'){
    // R180 photographed lawn: anti-tiled (second rotated, larger-scale tap blended
    // by low-frequency noise) with ~3 m / ~11 m macro patches and drier spots.
@@ -141,10 +158,10 @@ export function createFinishNodeMaterial(source,{steps=uniform(24),mobile=false}
   const incidence=normal.dot(positionView.normalize().negate()).clamp(.05,1),fresnel=smoothstep(.15,.75,incidence);
   rough=mix(mix(rough.mul(.72),rough,fresnel),.92,groutNode);material.clearcoatNode=mix(.42,.28,fresnel).mul(float(1).sub(groutNode));
  }
- if(foliage)material.thicknessColorNode=base.mul(.65);
+ if(useFoliageSSS)material.thicknessColorNode=base.mul(.65);
  // R190: a vec3 colorNode drops the map's alpha, so alpha-tested cutouts (tree/shrub
  // impostors, hedge cards) rendered as opaque squares. Feed the map alpha back in.
- if(source.map&&source.alphaTest>0)material.opacityNode=reference('opacity','float').mul(sample(source.map,coordinates).a);
+ if(source.map&&source.alphaTest>0){material.opacityNode=reference('opacity','float').mul(sample(source.map,coordinates).a);material.alphaTestNode=float(source.alphaTest);}
  material.colorNode=base;material.roughnessNode=rough;material.normalNode=reliefNormal(height,normal);bindTraditionalMaterial(material,source);return material;
 }
 export function createFinishAdapter({renderer,mobile=false}={}){
@@ -152,8 +169,8 @@ export function createFinishAdapter({renderer,mobile=false}={}){
  const convert=m=>{if(!m)return m;sharpenMaterialTextures(m,textureAnisotropy(renderer));if(m.isNodeMaterial)return m;// Scanned maps can arrive after a material was first adapted (editor
  // furniture, late loads). Rebuild when the source's texture set changed, or
  // the cached node graph keeps rendering the flat, map-less colour.
- const signature=m.map?.uuid+'|'+m.normalMap?.uuid+'|'+m.roughnessMap?.uuid+'|'+m.bumpMap?.uuid,cached=converted.get(m);
+ const signature=m.map?.uuid+'|'+m.normalMap?.uuid+'|'+m.roughnessMap?.uuid+'|'+m.bumpMap?.uuid+'|'+m.lightMap?.uuid,cached=converted.get(m);
  if(cached&&cached.userData.sourceMaps!==signature&&cached!==m){cached.dispose();converted.delete(m);}
  if(!converted.has(m)){const next=copyGpuClipBinding(m,createFinishNodeMaterial(m,{steps,mobile}));if(next!==m)next.userData.sourceMaps=signature;converted.set(m,next);}return converted.get(m);};
- return {setQuality(profile){steps.value=photorealQuality({mobile,...profile}).pomSteps;},apply(root){if(disposed)return;const originals=new Map();root.traverse(o=>{if(o.material)originals.set(o,o.material);});prepareSceneGeometry(root);for(const m of applyArchitecturalMaterials(root).values())profileMaterials.add(m);root.traverse(o=>{if(!o.material)return;const before=o.material,after=Array.isArray(before)?before.map(convert):convert(before);if(Array.isArray(before)?after.some((m,i)=>m!==before[i]):after!==before){if(!bindings.has(o))bindings.set(o,originals.get(o)||before);o.material=after;}});},dispose(){if(disposed)return;disposed=true;for(const [o,m]of bindings)o.material=m;for(const [s,m]of converted)if(m!==s)m.dispose();for(const m of profileMaterials)m.dispose();profileMaterials.clear();bindings.clear();converted.clear();}};
+ return {setQuality(profile){steps.value=photorealQuality({mobile,...profile}).pomSteps;},apply(root){if(disposed)return;const originals=new Map();root.traverse(o=>{if(o.material)originals.set(o,o.material);});prepareSceneGeometry(root);ensureLightMapUVs(root);for(const m of applyArchitecturalMaterials(root).values())profileMaterials.add(m);root.traverse(o=>{if(!o.material)return;const before=o.material,after=Array.isArray(before)?before.map(convert):convert(before);if(Array.isArray(before)?after.some((m,i)=>m!==before[i]):after!==before){if(!bindings.has(o))bindings.set(o,originals.get(o)||before);o.material=after;}});},dispose(){if(disposed)return;disposed=true;for(const [o,m]of bindings)o.material=m;for(const [s,m]of converted)if(m!==s)m.dispose();for(const m of profileMaterials)m.dispose();profileMaterials.clear();bindings.clear();converted.clear();}};
 }

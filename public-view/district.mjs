@@ -86,24 +86,28 @@ export function mergeDistrictParts(parts,{wallFinish=false}={}){
  // old merge expanded every triangle and doubled that cost for reflected copies.
  if((indices-vertices)*32>indices*(vertices>65535?4:2))return mergeIndexedParts(parts,vertices,indices);
  const count=parts.reduce((n,p)=>n+(p.count??p.geometry.index?.count??p.geometry.attributes.position.count),0);if(!count)return null;
- const positions=new Float32Array(count*3),normals=new Float32Array(count*3),uvs=new Float32Array(count*2),v=new THREE.Vector3(),n=new THREE.Vector3();let at=0;
- for(const {geometry:g,matrix,start=0,count:partCount} of parts){const p=g.attributes.position,no=g.attributes.normal,uv=g.attributes.uv,index=g.index,length=index?.count??p.count,nm=new THREE.Matrix3().getNormalMatrix(matrix),reverse=matrix.determinant()<0;
-  for(let i=start;i<Math.min(length,start+(partCount??length));i++){const triangle=i-i%3,offset=reverse&&i%3?3-i%3:i%3,j=index?index.getX(triangle+offset):triangle+offset;v.fromBufferAttribute(p,j).applyMatrix4(matrix);if(no)n.fromBufferAttribute(no,j).applyMatrix3(nm).normalize();else n.set(0,1,0);positions[at*3]=v.x;positions[at*3+1]=v.y;positions[at*3+2]=v.z;normals[at*3]=n.x;normals[at*3+1]=n.y;normals[at*3+2]=n.z;uvs[at*2]=uv?.getX(j)??0;uvs[at*2+1]=uv?.getY(j)??0;at++;}
+ // R188 lightmaps bind channel-1 UVs (uv1). Dropping them here made every
+ // district batch that reused a lightmapped material warn and sample (0,0).
+ const keepUv1=parts.some(({geometry:g})=>!!g.attributes?.uv1);
+ const positions=new Float32Array(count*3),normals=new Float32Array(count*3),uvs=new Float32Array(count*2),uv1s=keepUv1?new Float32Array(count*2):null,v=new THREE.Vector3(),n=new THREE.Vector3();let at=0;
+ for(const {geometry:g,matrix,start=0,count:partCount} of parts){const p=g.attributes.position,no=g.attributes.normal,uv=g.attributes.uv,uv1=g.attributes.uv1,index=g.index,length=index?.count??p.count,nm=new THREE.Matrix3().getNormalMatrix(matrix),reverse=matrix.determinant()<0;
+  for(let i=start;i<Math.min(length,start+(partCount??length));i++){const triangle=i-i%3,offset=reverse&&i%3?3-i%3:i%3,j=index?index.getX(triangle+offset):triangle+offset;v.fromBufferAttribute(p,j).applyMatrix4(matrix);if(no)n.fromBufferAttribute(no,j).applyMatrix3(nm).normalize();else n.set(0,1,0);positions[at*3]=v.x;positions[at*3+1]=v.y;positions[at*3+2]=v.z;normals[at*3]=n.x;normals[at*3+1]=n.y;normals[at*3+2]=n.z;uvs[at*2]=uv?.getX(j)??0;uvs[at*2+1]=uv?.getY(j)??0;if(uv1s){uv1s[at*2]=uv1?.getX(j)??uvs[at*2];uv1s[at*2+1]=uv1?.getY(j)??uvs[at*2+1];}at++;}
  }
- const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('normal',new THREE.BufferAttribute(normals,3));geo.setAttribute('uv',new THREE.BufferAttribute(uvs,2));return compactRenderAttributes(prepareSurfaceGeometry(geo).geometry);
+ const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.BufferAttribute(positions,3));geo.setAttribute('normal',new THREE.BufferAttribute(normals,3));geo.setAttribute('uv',new THREE.BufferAttribute(uvs,2));if(uv1s)geo.setAttribute('uv1',new THREE.BufferAttribute(uv1s,2));return compactRenderAttributes(prepareSurfaceGeometry(geo).geometry);
 }
 
 function mergeIndexedParts(parts,vertices,count){
- const positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3),uvs=new Float32Array(vertices*2),indices=vertices>65535?new Uint32Array(count):new Uint16Array(count);
+ const keepUv1=parts.some(({geometry:g})=>!!g.attributes?.uv1);
+ const positions=new Float32Array(vertices*3),normals=new Float32Array(vertices*3),uvs=new Float32Array(vertices*2),uv1s=keepUv1?new Float32Array(vertices*2):null,indices=vertices>65535?new Uint32Array(count):new Uint16Array(count);
  const v=new THREE.Vector3(),n=new THREE.Vector3();let at=0,corner=0;
  for(const {geometry:g,matrix,start=0,count:partCount} of parts){
-  const p=g.attributes.position,no=g.attributes.normal,uv=g.attributes.uv,index=g.index,length=index?.count??p.count,nm=new THREE.Matrix3().getNormalMatrix(matrix),reverse=matrix.determinant()<0,map=new Map();
+  const p=g.attributes.position,no=g.attributes.normal,uv=g.attributes.uv,uv1=g.attributes.uv1,index=g.index,length=index?.count??p.count,nm=new THREE.Matrix3().getNormalMatrix(matrix),reverse=matrix.determinant()<0,map=new Map();
   for(let i=start;i<Math.min(length,start+(partCount??length));i++){
    const triangle=i-i%3,offset=reverse&&i%3?3-i%3:i%3,j=index?index.getX(triangle+offset):triangle+offset;
    let output=map.get(j);
-   if(output===undefined){output=at++;map.set(j,output);v.fromBufferAttribute(p,j).applyMatrix4(matrix);if(no)n.fromBufferAttribute(no,j).applyMatrix3(nm).normalize();else n.set(0,1,0);positions.set([v.x,v.y,v.z],output*3);normals.set([n.x,n.y,n.z],output*3);uvs.set([uv?.getX(j)??0,uv?.getY(j)??0],output*2);}
+   if(output===undefined){output=at++;map.set(j,output);v.fromBufferAttribute(p,j).applyMatrix4(matrix);if(no)n.fromBufferAttribute(no,j).applyMatrix3(nm).normalize();else n.set(0,1,0);positions.set([v.x,v.y,v.z],output*3);normals.set([n.x,n.y,n.z],output*3);const u0=uv?.getX(j)??0,u1=uv?.getY(j)??0;uvs.set([u0,u1],output*2);if(uv1s)uv1s.set([uv1?.getX(j)??u0,uv1?.getY(j)??u1],output*2);}
    indices[corner++]=output;
   }
  }
- const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));geometry.setIndex(new THREE.BufferAttribute(indices,1));return compactRenderAttributes(prepareSurfaceGeometry(geometry).geometry);
+ const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.BufferAttribute(positions,3));geometry.setAttribute('normal',new THREE.BufferAttribute(normals,3));geometry.setAttribute('uv',new THREE.BufferAttribute(uvs,2));if(uv1s)geometry.setAttribute('uv1',new THREE.BufferAttribute(uv1s,2));geometry.setIndex(new THREE.BufferAttribute(indices,1));return compactRenderAttributes(prepareSurfaceGeometry(geometry).geometry);
 }

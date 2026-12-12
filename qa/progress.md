@@ -1,22 +1,22 @@
 # Progress checkpoint
 
 ## Released commit
-- Branch: `cursor/apt4-contractor-mep-plans-12ac`
-- Work: Apartment 4 contractor electrical + plumbing/AC-drainage plan sync
+- Branch: `cursor/mobile-webgpu-visual-perf-4d73`
+- Commits: `5487ce9` (tip), `9648840` (main fix)
+- Work: Fix mobile WebGPU white ground / black trees, blur, uv1 warnings, KTX2 duplication, and startup/draw cost on Mali (personal entry, building 4102)
+- Clean package: `/agent/repos/HomeStudio-R179-Clean.zip` (555 files, rendering assets unchanged)
 
 ## Completed
-- Stored contractor plan photos under `public/house/contractor-plans/` with provenance.
-- Added `src/contractor-mep.mjs` with plan-derived electrical, lighting, plumbing/drainage points and a documented plan-vs-photo discrepancy list.
-- Merged plan points into `ELECTRICAL_LAYOUT`, `WATER_LAYOUT`, and `LIGHTING_LAYOUT` (`status:'plan'`, toggle `showContractorMep`).
-- Wired sources gallery, HomePlan dashed markers, inspectors/facts UI, and drain/stack 3D glyphs.
-- Replaced temporary simulator lamps with contractor-plan fixtures for previously undocumented rooms.
+- Preserved `uv1` through `mergeDistrictParts` / indexed merges; added `ensureLightMapUVs` safety net before finish adaptation.
+- Shared one `KTX2Loader` per renderer; lightmaps reuse the scans loader; atlas color prefers raster on mobile WebGPU.
+- Mobile foliage: physical cutout (no SSS) + explicit `alphaTestNode`; mobile lawn keeps dual photoscan taps but skips the dense blade lattice.
+- Raised low-end DPR to 1.25× / presentation budget; single cascade from tier 1 on phones.
+- Revision bumped to R179; change notes in `R179-CHANGES.md`.
 
 ## Verification
-- Targeted MEP/electrical/lighting/kitchen tests: pass (53/53).
-- `npm test`: 178/179 pass. The single failure is pre-existing
-  `webgpu-preparation-r182.test.mjs` (`getShadowMaterial` colorNode reference
-  equality); unrelated to contractor MEP and fails in isolation on this branch.
-- `npm run build`: pass.
+- `npm test`: 179/179 pass.
+- `npm run build`: pass (public + personal / SSR).
+- Clean export via `scripts/export-clean-source.mjs`: pass.
 
 ## Remaining
-- Clean export + PR with discrepancy report.
+- Open PR; confirm on-device Mali after deploy (white lawn / black trees / sharpness / uv1 + KTX2 console silence).
