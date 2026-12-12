@@ -12,7 +12,10 @@
 - Revision bumped to R180; notes in `R180-CHANGES.md`.
 
 ## Verification
-- Pending: `npm test`, `npm run build`, Clean export (after commit).
+- `npm test`: 182/182 pass.
+- `npm run build`: pass (public + personal / SSR); baseline revision 180.
+- Clean export: `/opt/cursor/artifacts/HomeStudio-R180-Clean.zip` via `scripts/export-clean-source.mjs`.
+- Commit: `fba8a87` on `cursor/black-trees-mali-webgpu-4d73`; PR #23.
 
 ## Remaining
-- Open PR; confirm on-device Mali that tree crowns show green impostor albedo (not black silhouettes).
+- Confirm on-device Mali that tree crowns show green impostor albedo (not black silhouettes).
