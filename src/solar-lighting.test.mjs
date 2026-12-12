@@ -60,14 +60,15 @@ test('the moving sun updates in place in both coordinate systems and glass admit
  }finally{home.dispose();kitchen.dispose();}
 });
 
-test('temporary lights fill only undocumented rooms, never claim photo evidence and remain physical in clean view',()=>{
- const temporary=LIGHTING_LAYOUT.points.filter(p=>p.simulation);assert.equal(temporary.length,6);
+test('contractor-plan lights fill previously undocumented rooms without claiming photo evidence',()=>{
+ const plan=LIGHTING_LAYOUT.points.filter(p=>p.status==='plan');assert(plan.length>=6);
+ assert.equal(LIGHTING_LAYOUT.points.filter(p=>p.simulation).length,0);
  for(const room of ROOMS.filter(r=>!['garden','outdoor'].includes(r.kind)))assert(LIGHTING_LAYOUT.points.some(p=>p.roomId===room.id));
- for(const p of temporary){assert.deepEqual(p.evidence,[]);assert.equal(designEvidence(p).basis,'estimate');assert.equal(lightControl({},p.id).kelvin,4000);}
- const model=createHomeScene(normalizeHomeSettings({light:'night'}));try{applySceneUiVisibility(model,{cleanView:true});for(const p of temporary){const g=model.gardenGroups.get(p.id);assert(g.children.find(o=>o.userData.part==='simulator-ceiling-fixture').visible);assert(!g.children.find(o=>o.userData.part==='lighting-marker').visible);assert(g.children.some(o=>o.userData.fixtureLight&&o.intensity>0));}}finally{model.dispose();}
+ for(const p of plan){assert.deepEqual(p.evidence,[]);assert.equal(designEvidence(p).basis,'plan');assert.equal(lightControl({},p.id).kelvin,4000);}
+ const model=createHomeScene(normalizeHomeSettings({light:'night'}));try{applySceneUiVisibility(model,{cleanView:true});for(const p of plan.filter(p=>p.mount==='ceiling')){const g=model.gardenGroups.get(p.id);assert(g.children.find(o=>o.userData.part==='observed-lamp-holder'||o.userData.part==='simulator-ceiling-fixture').visible);assert(!g.children.find(o=>o.userData.part==='lighting-marker').visible);assert(g.children.some(o=>o.userData.fixtureLight&&o.intensity>0));}}finally{model.dispose();}
 });
 
-test('both save formats retain time, dark mode and temporary lamp choices with 4000K defaults',()=>{
- const solar=at('2026-12-21',16),id=LIGHTING_LAYOUT.points.find(p=>p.simulation).id,lightControls={[id]:{enabled:false,brightness:42,kelvin:3000}},input={solar,light:'night',lampsOn:false,lightControls};
+test('both save formats retain time, dark mode and plan-lamp choices with 4000K defaults',()=>{
+ const solar=at('2026-12-21',16),id=LIGHTING_LAYOUT.points.find(p=>p.status==='plan').id,lightControls={[id]:{enabled:false,brightness:42,kelvin:3000}},input={solar,light:'night',lampsOn:false,lightControls};
  for(const normalize of [normalizeHomeSettings,normalizeKitchenDesign]){const value=normalize(JSON.parse(JSON.stringify(input)));assert.deepEqual(value.solar,solar);assert.equal(value.light,'night');assert.equal(value.lampsOn,false);assert.deepEqual(value.lightControls,lightControls);assert.equal(lightControl(normalize(),id).kelvin,4000);}
 });

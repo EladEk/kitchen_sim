@@ -26,9 +26,11 @@ while(queue.length){const file=queue.pop();if(selected.has(file))continue;select
 for(const file of selected){const destination=join(staging,file);await mkdir(dirname(destination),{recursive:true});await copyFile(join(source,file),destination);}
 // Documentation media are optional; rendering samples and decoders are not.
 const buildFile=join(staging,'scripts/build-secure-site.mjs');let build=await readFile(buildFile,'utf8');
-const seal="for(const root of roots.filter(r=>r!=='_personal'))await seal(join('public',root),'public');";
-if(!build.includes(seal))throw Error('Review the protected-root build loop before updating Clean export.');
-build=build.replace(seal,"for(const root of roots.filter(r=>r!=='_personal')){try{await access(join('public',root));}catch(error){if(error.code==='ENOENT')continue;throw error;}await seal(join('public',root),'public');}");await writeFile(buildFile,build);
+const sealLegacy="for(const root of roots.filter(r=>r!=='_personal'))await seal(join('public',root),'public');";
+const sealCurrent="for(const root of roots.filter(r=>r!=='_personal')){try{await access(join('public',root));}catch(error){if(error.code==='ENOENT')continue;throw error;}await seal(join('public',root),'public');}";
+if(build.includes(sealLegacy))build=build.replace(sealLegacy,sealCurrent);
+else if(!build.includes(sealCurrent))throw Error('Review the protected-root build loop before updating Clean export.');
+await writeFile(buildFile,build);
 const accessFile=join(staging,'src/DocumentAccess.jsx');let ui=await readFile(accessFile,'utf8');
 ui="import {REFERENCE_MEDIA_INCLUDED} from './distribution.mjs';\n"+ui;
 ui=ui.replace("DocumentGate({children,lang='he'})", "DocumentGate({children,lang='he',referenceMedia=false})");

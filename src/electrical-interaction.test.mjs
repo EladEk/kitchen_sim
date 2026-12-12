@@ -299,7 +299,7 @@ test('point zoom is derived from original photo rectangles, including the unalte
 
 test('actual label buttons identify and select each independent ID without forwarding a canvas/cabinet gesture',()=>{
  const selected=[],tree=UI.ElectricalMarkerButtons({points:P,selectedId:'electrical-K07',lang:'he',onSelect:id=>selected.push(id)}),buttons=[];
- walk(tree,n=>{if(n.type==='button')buttons.push(n);});assert.equal(buttons.length,9);
+ walk(tree,n=>{if(n.type==='button')buttons.push(n);});assert.equal(buttons.length,P.length);
  let stopped=0;for(const b of buttons){assert(b.props['aria-label'].includes(b.props['data-electrical-id'].replace('electrical-','')));b.props.onPointerDown({stopPropagation(){stopped++}});b.props.onClick({stopPropagation(){stopped++}});}
  assert.deepEqual(selected,P.map(p=>p.id));assert.equal(stopped,18);assert.equal(buttons.filter(b=>b.props['aria-pressed']).length,1);
 });
@@ -541,7 +541,7 @@ test('sun controls route civil time, darkness and shared 4000K settings through 
 });
 
 test('temporary lamp inspector and plan never present undocumented lamps as photographed points',async()=>{
- const {LIGHTING_LAYOUT}=await import('./home-model.mjs'),point=LIGHTING_LAYOUT.points.find(p=>p.simulation),settings=normalizeHomeSettings(),html=render(UI.LightingInspector,{point,settings,lang:'he',onClose(){},onChange(){}});
+ const {LIGHTING_LAYOUT}=await import('./home-model.mjs'),point=LIGHTING_LAYOUT.points.find(p=>p.status==='plan')||LIGHTING_LAYOUT.points.find(p=>p.simulation),settings=normalizeHomeSettings(),html=render(UI.LightingInspector,{point,settings,lang:'he',onClose(){},onChange(){}});
  assert(html.includes('מנורה זמנית בסימולטור'));assert(html.includes('תיעוד אמיתי'));assert(!html.includes('electrical-photo-image'));assert(!html.includes('נצפה בצילום'));assert(html.includes('4000K'));
  const english=render(UI.LightingInspector,{point,settings,lang:'en',onClose(){},onChange(){}});assert(english.includes('Temporary simulator lamp'));assert(english.includes('future')||english.includes('becomes available'));
  const plan=render(UI.HomePlan,{settings});assert(plan.includes('lighting-SIM-B1'));assert(plan.includes('#8a65ac'));

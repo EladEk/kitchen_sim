@@ -1,5 +1,8 @@
 // Only visible luminaires/temporary lamp holders are recorded here. Red ceiling
 // caps, vents and sprinklers are deliberately excluded. Coordinates are estimates.
+// Contractor-plan lights replace temporary simulator placeholders where the sheet
+// documents a fixture; remaining plan-only wall/dining lights are status:'plan'.
+import {createContractorLightingLayout,CONTRACTOR_LIGHTING_POINTS} from './contractor-mep.mjs';
 export const LIGHTING_STYLE={he:'נקודת תאורה',en:'Lighting point',color:'#af862d',symbol:'L'};
 const ref=(id,image,he,en,extra={})=>({id,image,he,en,...extra});
 export const LIGHTING_REFERENCES=[
@@ -11,7 +14,8 @@ export const LIGHTING_REFERENCES=[
  ref('safe','/house/photos/photo-9.jpg','ממ״ד — בית מנורה בתקרה','Safe room — ceiling lamp holder',{second:19.5}),
  ref('facade','/house/garden/reference-1.jpg','גופי תאורה עגולים בחזית הגינה','Round garden-facade luminaires'),
  ref('side','/house/exterior/reference-4.jpg','תאורת קיר לצד חלון הממ״ד','Wall light beside safe-room window'),
- ref('entry','/house/entry-services/298241.jpg','שני גופים שקועים במבואה המשותפת','Two recessed lights in the common entrance')
+ ref('entry','/house/entry-services/298241.jpg','שני גופים שקועים במבואה המשותפת','Two recessed lights in the common entrance'),
+ ref('contractor-electrical','/house/contractor-plans/electrical-lighting-apt4.jpg','תוכנית חשמל ותאורה — דירה 4','Electrical & lighting plan — apartment 4')
 ];
 const ev=(source,rect)=>({source,rect});
 const ceiling=(label,roomId,pdf,he,en,evidence,extra={})=>({id:`lighting-${label}`,label,roomId,pdf,mount:'ceiling',height:2.75,drop:.24,he,en,evidence,...extra});
@@ -32,18 +36,19 @@ export const LIGHTING_OBSERVATIONS=[
  wall('G-L03','garden','safe-south',968,1,'תאורת קיר לצד חלון הממ״ד','Wall light beside safe-room window',[ev('side',[.485,.247,.033,.057])]),
  wall('G-L04','garden','wet-east',584,1,'תאורת קיר מעל אזור המזגנים','Wall light above AC area',[ev('side',[.841,.262,.021,.049])])
 ];
-export const LIGHTING_SIMULATIONS=[
- ['SIM-B1','bedroom-a',[715,381]],['SIM-H','hall',[851,559]],['SIM-BATH','bathroom',[1010,425]],['SIM-UTILITY','laundry',[1120,405]],['SIM-WC','powder',[851,365]],['SIM-ENSUITE','ensuite',[661,686]]
-].map(([label,roomId,pdf])=>ceiling(label,roomId,pdf,'מנורה זמנית בסימולטור — ללא תיעוד','Temporary simulator lamp — not documented',[],{simulation:true,status:'simulated',drop:.06}));
-export const ALL_LIGHTING_DEFINITIONS=[...LIGHTING_OBSERVATIONS,...LIGHTING_SIMULATIONS];
+// Temporary simulator lamps remain only where the contractor sheet still lacks a clear fixture.
+export const LIGHTING_SIMULATIONS=[].map(([label,roomId,pdf])=>ceiling(label,roomId,pdf,'מנורה זמנית בסימולטור — ללא תיעוד','Temporary simulator lamp — not documented',[],{simulation:true,status:'simulated',drop:.06}));
+export const ALL_LIGHTING_DEFINITIONS=[...LIGHTING_OBSERVATIONS,...LIGHTING_SIMULATIONS,...CONTRACTOR_LIGHTING_POINTS];
 export function createLightingLayout(point,walls){
- return {points:ALL_LIGHTING_DEFINITIONS.map(o=>{
+ const observed=LIGHTING_OBSERVATIONS.map(o=>{
   let position,normal=[0,0],vertical=false;
   if(o.mount==='ceiling'){const [x,z]=point(...o.pdf);position=[x,o.height,z];}
   else {const w=walls.find(w=>w.id===o.wallId);if(!w)throw Error(`Missing lighting wall ${o.wallId}`);vertical=Math.abs(w.a[0]-w.b[0])<.001;const offset=o.side*(w.thickness/2+.04);position=vertical?[w.a[0]+offset,o.height,point(606,o.along)[1]]:[point(o.along,45.7)[0],o.height,w.a[1]+offset];normal=vertical?[o.side,0]:[0,o.side];}
-  return {...o,kind:'lighting',lighting:true,position,normal,vertical,positionInferred:true,dimensionsInferred:true,status:o.simulation?'simulated':'observed'};
- }),notLocated:LIGHTING_SIMULATIONS.map(p=>p.roomId),note:'Observed connections retain source evidence; six undocumented rooms use clearly identified temporary simulator lights awaiting real documentation. Positions and dimensions are estimates.'};
+  return {...o,kind:'lighting',lighting:true,position,normal,vertical,positionInferred:true,dimensionsInferred:true,status:o.status||'observed'};
+ });
+ const plan=createContractorLightingLayout(point,walls);
+ return {points:[...observed,...plan],photoCount:observed.length,planCount:plan.length,notLocated:[],note:'Observed connections retain photo evidence. Contractor-plan fixtures replace the previous temporary simulator lamps in undocumented rooms; additional plan-only dining/wall lights are status:plan. Positions remain estimates.'};
 }
-export const lightingVisible=(p,settings)=>settings.showLighting!==false&&(!p.roomInferred||settings.electricalInferred!==false);
+export const lightingVisible=(p,settings)=>settings.showLighting!==false&&(!p.roomInferred||settings.electricalInferred!==false)&&(p.status!=='plan'||settings.showContractorMep!==false);
 export const lightingReference=id=>LIGHTING_REFERENCES.find(r=>r.id===id);
 export const localKitchenLighting=(points,anchor)=>points.filter(p=>p.roomId==='kitchen').map(p=>({...p,position:[anchor[0]-p.position[0],p.height,anchor[1]-p.position[2]],normal:[-p.normal[0],-p.normal[1]]}));

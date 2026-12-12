@@ -45,7 +45,7 @@ test('hidden mode removes every kitchen furnishing while preserving walls, windo
  try{
   scene.group.updateMatrixWorld(true);assert(scene.furnishingRoots.length>20);assert(scene.furnishingRoots.every(o=>!o.visible));assert(scene.roomStructure.has(scene.windowGroup));assert(scene.windowGroup.children.filter(o=>o.userData.part==='window-glass').length===4);
   for(const root of scene.roomStructure){assert(objectVisible(root));root.traverse(o=>{if(o.isMesh){if(o.userData.part==='window-glass'){assert(o.material.userData.architecturalGlass);assert.equal(o.material.thickness,.024);assert(o.material.transmission===.9||o.material.opacity===.075);}else assert(o.userData.part==='solar-ceiling-occluder'?o.material.colorWrite===false&&o.castShadow:o.material.opacity>=.98);}});}
-  assert.equal(scene.electricalGroups.size,9);for(const p of P){const node=scene.electricalGroups.get(p.id);assert(objectVisible(node));assert.deepEqual(node.position.toArray(),p.position);}
+  assert.equal(scene.electricalGroups.size,P.length);for(const p of P){const node=scene.electricalGroups.get(p.id);assert(objectVisible(node));assert.deepEqual(node.position.toArray(),p.position);}
   assert(scene.picks.length>0);assert(scene.picks.every(p=>!p.userData.kitchenFurnishing&&objectVisible(p)));assert(scene.electricalOccluders.every(p=>!p.userData.kitchenFurnishing));
  }finally{scene.dispose();}
 });

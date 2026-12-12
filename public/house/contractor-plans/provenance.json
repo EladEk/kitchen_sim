@@ -1,0 +1,23 @@
+{
+  "apartment": 4,
+  "building": "4102",
+  "revision": 1,
+  "noteHe": "צילומי טלפון של תוכניות הקבלן לדירה 4. הקואורדינטות במודל משוערות לפי התאמת חדרים לתוכנית RG1; אינן מדידה מדויקת מהגיליון.",
+  "noteEn": "Phone photos of the contractor drawings for apartment 4. Model coordinates are estimated by aligning rooms to the RG1 plan; they are not a measured takeoff from the sheet.",
+  "files": [
+    {
+      "file": "electrical-lighting-apt4.jpg",
+      "he": "תוכנית חשמל ותאורה",
+      "en": "Electrical and lighting plan",
+      "captured": "2026-12-12",
+      "pixels": [1280, 2772]
+    },
+    {
+      "file": "plumbing-ac-drainage-apt4.jpg",
+      "he": "תוכנית אינסטלציה וניקוז מזגנים",
+      "en": "Plumbing, sanitary and AC drainage plan",
+      "captured": "2026-12-10",
+      "pixels": [1280, 2772]
+    }
+  ]
+}

@@ -35,6 +35,7 @@ import {FloorSpecification} from './FloorSpecification.jsx';
 import {applyOrderedFloors,orderedFloorForRoom} from './ordered-flooring.mjs';
 import {migrateHomeFloorSchedule,migrateKitchenFloorSchedule,roomHasOrderedCladding} from './home-finish-schedule.mjs';
 import {WaterFacts,WaterInspector} from './WaterPoints.jsx';
+import {ContractorMepFacts} from './ContractorMep.jsx';
 import {ItemDimensions} from './ItemDimensions.jsx';
 import {HomeView} from './HomeView.jsx';
 import {HomePlan} from './HomePlan.jsx';
@@ -151,6 +152,7 @@ export default function HomeApp({onKitchen,initialRoom='living',initialMode,init
      <ElectricalFacts roomId={activeRoom} lang={settings.lang} settings={settings} onChange={change} onInspect={inspectBuilding} onSource={showSource}/>
      <LightingFacts roomId={activeRoom} lang={settings.lang} settings={settings} onChange={change} onInspect={inspectBuilding}/>
      <WaterFacts roomId={activeRoom} lang={settings.lang} settings={settings} onChange={change} onInspect={inspectBuilding}/>
+     <ContractorMepFacts roomId={activeRoom} lang={settings.lang} settings={settings} onChange={change} onInspect={inspectBuilding} onSource={showSource}/>
      <ExteriorFacts roomId={activeRoom} lang={settings.lang} onInspect={inspectBuilding} onSource={showSource}/>
      {activeRoom==='living'&&<EntranceServiceFacts lang={settings.lang} onInspect={inspectBuilding} onSource={showSource}/>}
      <ObservedRoomFacts roomId={activeRoom} lang={settings.lang} onSource={showSource} onInspect={inspectBuilding}/>
@@ -178,7 +180,7 @@ export default function HomeApp({onKitchen,initialRoom='living',initialMode,init
       <p>{t('הלובי וחדר המשאבות לפי תוכנית הקרקע, עמ׳ 3. גמרי הלובי והתאורה להמחשה; שלוש המשאבות לפי הצילום, מידות וכיוון הצבה משוערים.','Lobby and pump-room boundaries follow ground-plan page 3. Lobby finishes and lighting are illustrative; three pumps follow the photo with estimated dimensions and orientation.')}</p><button className="hs-button hs-outline" onClick={()=>showSource('pump-room-photo',1)}>{t('השוואה לצילום חדר המשאבות','Compare pump-room photo')}</button>
       <PlanningTools lang={settings.lang} history={history} getPair={getPair} onLoad={loadAlternative} onReport={exportPlanning}/>
       <RenderControls settings={settings} onChange={change} onEyeLevel={startWalk} vr={vr} onVR={mode==='plan'?undefined:toggleVR}/>
-      <div className="hs-simple-option-grid">{[['showElectrical','תשתיות','Services'],['showWater','נקודות מים','Water points'],['cutaway','חתך קירות','Cutaway'],['furniture','ריהוט','Furniture'],['showRoomNames','שמות חדרים','Room names'],['pergolaRoof','גג פרגולה','Pergola roof']].map(([key,iw,en])=><label key={key}><input type="checkbox" checked={!!settings[key]} onChange={e=>change(key,e.target.checked)}/>{t(iw,en)}</label>)}<label><input type="checkbox" checked={mapOpen} onChange={e=>setMapOpen(e.target.checked)}/>{t('מפה בסיור','Walking map')}</label></div>
+      <div className="hs-simple-option-grid">{[['showElectrical','תשתיות','Services'],['showWater','נקודות מים','Water points'],['showContractorMep','תוכנית קבלן','Contractor plans'],['cutaway','חתך קירות','Cutaway'],['furniture','ריהוט','Furniture'],['showRoomNames','שמות חדרים','Room names'],['pergolaRoof','גג פרגולה','Pergola roof']].map(([key,iw,en])=><label key={key}><input type="checkbox" checked={!!settings[key]} onChange={e=>change(key,e.target.checked)}/>{t(iw,en)}</label>)}<label><input type="checkbox" checked={mapOpen} onChange={e=>setMapOpen(e.target.checked)}/>{t('מפה בסיור','Walking map')}</label></div>
       {settings.showElectrical&&<ElectricalLegend lang={settings.lang} onSource={()=>showSource('electrical-survey',1)}/>}
       <SunlightControls settings={settings} onChange={change}/><LightingFacts compact lang={settings.lang} settings={settings} onChange={change} onInspect={inspectBuilding}/>
       <div className="hs-simple-option-buttons"><button onClick={()=>beginYardEdit()}><TreePine size={17}/>{t('תכנון החצר','Plan yard')}</button><button onClick={closeAll}><DoorClosed size={17}/>{t('סגירת כל הפתחים','Close all openings')}</button><button onClick={saveImage}><Camera size={17}/>{t('שמירת תמונה','Save image')}</button><button onClick={()=>setModal('source')}><FolderOpen size={17}/>{t('תוכנית מקור','Source plan')}</button><button onClick={()=>showSource('site-photos',1)}><Camera size={17}/>{t('תמונות וסרטון','Photos and video')}</button><button onClick={()=>setModal('export')}><Download size={17}/>{t('שמירה וטעינה','Save and load')}</button><button onClick={()=>change('lang',he?'en':'he')}>{he?'English':'עברית'}</button></div>
