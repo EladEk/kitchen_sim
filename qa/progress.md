@@ -3,7 +3,7 @@
 ## Released commit
 - Branch: `cursor/default-webgl2-engine-1acf`
 - Work: R181 — default graphics engine is WebGL2 (light), WebGPU remains selectable
-- Commit: `72d6464` (pre-verification); verification follow-up pending push
+- Commits: `72d6464`, `e8f72fd`; PR #24
 - Prior: R180 (`51daa5a` / PR #23) fixed black trees on Mali Gen-5
 
 ## Completed
@@ -20,4 +20,4 @@
 - Clean export: `/opt/cursor/artifacts/HomeStudio-R181-Clean.zip` via `scripts/export-clean-source.mjs`.
 
 ## Remaining
-- Push branch and open PR on `main`.
+- Wait for PR #24 CI / review.
