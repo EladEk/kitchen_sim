@@ -1,5 +1,6 @@
 """Run by UnrealEditor-Cmd. Rebuild only the named generated assets."""
 from pathlib import Path
+import json
 import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
@@ -33,7 +34,7 @@ def textures():
             raise RuntimeError("Missing Texture2D " + name)
         else:
             normal = name.endswith("Normal")
-            masks = name.endswith("Rough")
+            masks = name.endswith(("Rough", "ORM"))
             fmt = ue.TextureCompressionSettings
             texture.set_editor_property("compression_settings",
                                         fmt.TC_NORMALMAP if normal else fmt.TC_MASKS if masks else fmt.TC_DEFAULT)
@@ -100,7 +101,7 @@ class Graph:
             raise RuntimeError("Could not save " + self.m.get_name())
 
 
-def surface(family, maps):
+def surface(family, maps, scan=None):
     g = Graph(family)
     tint = g.vector("Tint", (0.82, 0.8, 0.74))
     if family == "glass":
@@ -116,7 +117,18 @@ def surface(family, maps):
         return g.node("TextureSample", 8, texture=maps[family.capitalize() + part],
                       sampler_type=sampler)
 
-    if family != "plain":
+    metal = g.scalar("Metal", 0.0)
+    if scan:
+        def sample(part, sampler):
+            return g.node("TextureSample", 8, texture=maps[scan[part]], sampler_type=sampler)
+        base = g.op("Multiply", tint, sample("Colour", slots.SAMPLERTYPE_COLOR), 6)
+        if "Normal" in scan:
+            g.output(sample("Normal", slots.SAMPLERTYPE_NORMAL), MP.MP_NORMAL)
+        if "ORM" in scan:
+            orm = sample("ORM", slots.SAMPLERTYPE_MASKS)
+            rough = g.op("Multiply", rough, (orm, "G"), 5)
+            metal = g.op("Multiply", metal, (orm, "B"), 5)
+    elif family != "plain":
         if family != "plaster":
             base = g.op("Multiply", tint, texture("Colour", slots.SAMPLERTYPE_COLOR), 6)
         g.output(texture("Normal", slots.SAMPLERTYPE_NORMAL), MP.MP_NORMAL)
@@ -126,7 +138,7 @@ def surface(family, maps):
     vertex = g.node("VertexColor", 8)
     g.output(g.op("Multiply", base, (vertex, "R"), 4), MP.MP_BASE_COLOR)
     g.output(rough, MP.MP_ROUGHNESS)
-    g.output(g.scalar("Metal", 0.0), MP.MP_METALLIC)
+    g.output(metal, MP.MP_METALLIC)
     window = g.op("Multiply", g.vector("Window", (.5, .55, .6)), (vertex, "G"), 6)
     led = g.op("Multiply", g.vector("LED", (.65, .48, .31)), (vertex, "B"), 6)
     fill = g.op("Multiply", base, g.op("Add", window, led, 5), 4)
@@ -153,6 +165,8 @@ LIB.make_directory(DEST)
 library = textures()
 for key in ("plain", "stone", "wood", "plaster", "floor", "glass"):
     surface(key, library)
+for key, scan in json.loads((ART / "scans.json").read_text(encoding="utf-8")).items():
+    surface(key, library, scan)
 sky()
 (ROOT / "Saved" / "StudioMaterials.ready").write_text("5.9\n", encoding="ascii")
 ue.log("Kitchen Sim materials ready")

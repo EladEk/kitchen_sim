@@ -1,6 +1,9 @@
 import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
+import sharp from 'sharp';
+import {createHash} from 'node:crypto';
+import {dressIsland} from './dressing.mjs';
 import * as T from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
@@ -18,14 +21,39 @@ const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=join(root,'unreal/Content/StudioData'),art=join(root,'unreal/SourceArt');
 for (const dir of [out,art]) await mkdir(dir,{recursive:true});
 
-// Read geometry and named material slots, without DOM decoding embedded images.
-// Unreal imports its own PBR textures in the subsequent editor step.
+// Preserve the exact embedded texture assigned by GLTFLoader. Translate WebP
+// once to lossless PNG for Unreal's asset importer, including normal and ORM.
 globalThis.self=globalThis;
-globalThis.createImageBitmap=async()=>({width:1,height:1,close(){}});
+const embedded=new Map();
+globalThis.createImageBitmap=async blob=>{
+  const image=Buffer.from(await blob.arrayBuffer());
+  const tag='Tex'+createHash('sha256').update(image).digest('hex').slice(0,16);
+  embedded.set(tag,image);
+  return {tag,close(){}};
+};
 const assets=join(root,'public-view/assets');
 const bytes=await readFile(join(assets,'furniture-r116/furniture.glb'));
 const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   .parseAsync(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length),'');
+const families={},written=new Map();
+gltf.scene.traverse(o=>{
+  for (const material of [o.material].flat().filter(Boolean)) {
+    const maps={};
+    for (const [type,map] of [['Colour',material.map],['Normal',material.normalMap],['ORM',material.roughnessMap]]) {
+      const tag=map?.image?.tag;
+      if(!tag)continue;
+      const file=tag+type;
+      maps[type]=file;
+      if(!written.has(file))written.set(file,sharp(embedded.get(tag)).png().toFile(join(art,file+'.png')));
+    }
+    if(!maps.Colour)continue;
+    const family='scan'+createHash('sha256').update(JSON.stringify(maps)).digest('hex').slice(0,12);
+    material.userData.scanFamily=family;
+    families[family]=maps;
+  }
+});
+await Promise.all(written.values());
+await writeFile(join(art,'scans.json'),JSON.stringify(families));
 const unbind=bindCompleteFurniture(furnitureTemplatesFromGLTF(gltf).templates);
 
 const textures={
@@ -48,6 +76,7 @@ const lamps=group=>{
 };
 async function kitchen() {
   const model=createKitchen({...DEFAULTS,buildingShadows:false,showElectrical:false,showWater:false});
+  dressIsland(model.group);
   const motions=captureMotion(model.group,model.openingObjects,
     ()=>model.updateKinematics({openParts:OPENING_IDS}),()=>model.updateKinematics({openParts:[]}));
   const info={
@@ -55,7 +84,7 @@ async function kitchen() {
     paints:swatches(MATERIALS),stones:swatches(STONES),
     actions:OPENINGS.map(o=>({id:o.id,label:getModule(o.cabinetId).he+' · '+o.he,needs:o.requires})),
     views:[
-      camera('האי',[5.72,1.66,4.84],[2.47,1.17,1.02]),
+      camera('האי',[5.55,1.54,5.16],[2.61,1.2,1.07]),
       camera('מול השיש',[2.67,1.62,4.34],[2.69,1.26,.46]),
       camera('אזור הבישול',[4.64,1.48,1.91],[3.55,1.16,.19]),
       camera('כיור',[2.77,1.48,1.65],[1.76,1.04,.29]),

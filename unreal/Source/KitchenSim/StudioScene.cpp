@@ -87,7 +87,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
 {
     using namespace StudioReader;
     static const TCHAR* Names[] = { TEXT("kitchen"), TEXT("home"), TEXT("building") };
-    if (Id < 0 || Id >= UE_ARRAY_COUNT(Names)) return false;
+    if (Id < 0 || Id >= int32(UE_ARRAY_COUNT(Names))) return false;
     const FString Path = FPaths::ProjectContentDir() / TEXT("StudioData") / Names[Id];
     FString Json;
     TArray<uint8> Data;
@@ -128,6 +128,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Part.Role = M->GetStringField(TEXT("role"));
         Part.Family = M->GetStringField(TEXT("family"));
         Part.Glow = M->GetStringField(TEXT("glow"));
+        Part.bDressing = M->GetBoolField(TEXT("dressing"));
         Part.bGlass = M->GetBoolField(TEXT("glass"));
         Part.Colour = Colour(M);
         Part.Roughness = M->GetNumberField(TEXT("roughness"));
@@ -173,6 +174,7 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
     const FLinearColor Warm = bStrip ? FLinearColor(.72,.49,.29) : FLinearColor::Black;
     for (FStudioPart& P : Parts)
     {
+        if (P.bDressing) P.Mesh->SetVisibility(bDecor);
         FString Family = P.bGlass ? TEXT("glass") : P.Family;
         FLinearColor Tint = P.Colour;
         const int32 FinishIndex = P.Role == TEXT("upper") ? Upper : Lower;
@@ -193,9 +195,9 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
             P.AppliedFamily = Family;
         }
         P.Finish->SetVectorParameterValue(TEXT("Tint"), Tint);
+        if (P.bGlass) continue;
         P.Finish->SetScalarParameterValue(TEXT("Rough"), P.Roughness);
         P.Finish->SetScalarParameterValue(TEXT("Metal"), P.Metallic);
-        if (P.bGlass) continue;
         P.Finish->SetVectorParameterValue(TEXT("Window"), Sky);
         P.Finish->SetVectorParameterValue(TEXT("LED"), Warm);
         const FLinearColor Glow = P.Glow == TEXT("lamp") ? FLinearColor(2.4,1.85,1.25) :
@@ -278,7 +280,7 @@ int32 FStudioScene::Pick(const FVector& Origin, const FVector& Direction) const
     double Distance = 20000;
     for (const FStudioPart& P : Parts)
     {
-        if (P.bGlass) continue;
+        if (P.bGlass || !P.Mesh->IsVisible()) continue;
         const FTransform& Pose = P.Mesh->GetComponentTransform();
         const FVector A = Pose.InverseTransformPosition(Origin);
         const FVector B = Pose.InverseTransformPosition(Origin + Direction * Distance);

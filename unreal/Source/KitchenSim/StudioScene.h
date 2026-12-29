@@ -40,6 +40,7 @@ struct FStudioPart
     float Roughness = 0.5f;
     float Metallic = 0.f;
     bool bGlass = false;
+    bool bDressing = false;
     FString AppliedFamily;
 };
 
@@ -55,6 +56,7 @@ public:
     TArray<USpotLightComponent*> Lamps;
     TMap<FString,int32> ActionIds;
     int32 SceneId = 0;
+    bool bDecor = true;
     int32 Lower = 0, Upper = 0, Stone = 0;
 
     bool Load(AActor* Owner, int32 Id);

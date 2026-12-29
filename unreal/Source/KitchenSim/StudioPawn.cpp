@@ -155,6 +155,7 @@ void AStudioPawn::LoadPreferences()
     Studio.Stone=Read(TEXT("Stone"),0,2);
     Lighting=Read(TEXT("Light"),0,2);
     Quality=Read(TEXT("Quality"),1,2);
+    Studio.bDecor=Read(TEXT("Decor"),1,1)!=0;
     bStrip=Read(TEXT("Strip"),1,1)!=0;
 }
 
@@ -169,6 +170,7 @@ void AStudioPawn::SavePreferences()
     Write(TEXT("Stone"),Studio.Stone);
     Write(TEXT("Light"),Lighting);
     Write(TEXT("Quality"),Quality);
+    Write(TEXT("Decor"),Studio.bDecor?1:0);
     Write(TEXT("Strip"),bStrip?1:0);
     GConfig->Flush(false,GGameUserSettingsIni);
 }

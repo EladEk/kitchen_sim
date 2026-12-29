@@ -88,7 +88,7 @@ void AStudioPawn::TouchDrag(ETouchIndex::Type Which,FVector Position)
         }
         else if (bDragged)
         {
-            Aim.Yaw+=D.X*Scale*(bWalk?.13e3:-.13e3);
+            Aim.Yaw+=D.X*Scale*(bWalk ? 130. : -130.);
             Aim.Pitch=FMath::Clamp(Aim.Pitch-D.Y*Scale*93.,-89.,bWalk?82.:18.);
         }
     }

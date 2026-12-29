@@ -51,7 +51,8 @@ function materialInfo(m,o,scene) {
   } else if (part==='fridge-door') {roughness=.27;metallic=.84;}
   else if (part==='cooktop-glass'||part==='oven-door') {roughness=.105;metallic=.28;}
   if (scene==='kitchen' && hex==='a1a6a1') colour=[.022,.025,.026];
-  return {family,role,colour:colour.map(x=>+x.toFixed(4)),roughness,metallic,glass,glow};
+  if (tag.scanFamily && o.geometry.attributes.uv) { family=tag.scanFamily;role=''; }
+  return {family,role,dressing:!!o.userData.dressing,colour:colour.map(x=>+x.toFixed(4)),roughness,metallic,glass,glow};
 }
 
 // Subdivide long flat faces only. No smoothing, silhouette or edge changes.
@@ -104,6 +105,7 @@ export function collect(root,motions,scene) {
     const g=o.geometry, pos=g.attributes.position;
     if (!pos?.count) return;
     if (!g.attributes.normal) g.computeVertexNormals();
+    if(g.index && g.attributes.uv && !g.attributes.tangent && data.furnitureRender) g.computeTangents();
     const normal=g.attributes.normal,index=g.index;
     const ranges=Array.isArray(o.material)?g.groups:[{start:0,count:index?.count||pos.count}];
     for (const range of ranges) {
@@ -126,7 +128,10 @@ export function collect(root,motions,scene) {
           const p=new T.Vector3().fromBufferAttribute(pos,id).applyMatrix4(world);
           const n=new T.Vector3().fromBufferAttribute(normal,id).applyMatrix3(transform).normalize();
           if(n.lengthSq()<.01) n.set(0,1,0);
-          const i=batch.points.push({p,n,uv:uvFor(p,n,surface.family)})-1;
+          const scan=surface.family.startsWith('scan');
+          const uv=scan?new T.Vector2().fromBufferAttribute(g.attributes.uv,id):uvFor(p,n,surface.family);
+          const t=scan&&g.attributes.tangent?new T.Vector3().fromBufferAttribute(g.attributes.tangent,id).transformDirection(world):null;
+          const i=batch.points.push({p,n,uv,t,sign:t?g.attributes.tangent.getW(id):0})-1;
           remap.set(id,i);return i;
         };
         const id=i=>point(index?index.getX(i):i);
@@ -150,7 +155,7 @@ export async function writeMesh(name,parts,info,output,art) {
   let offset=0;
   for (const part of parts) {
     const {from,to,surface,action}=part;
-    if (lighting&&!surface.glass&&!surface.glow) refine(part,action?.22:.16);
+    if (lighting&&!surface.glass&&!surface.glow&&!surface.family.startsWith('scan')) refine(part,action ? .22 : .16);
     const {points,indices}=part;
     const buffer=Buffer.alloc(points.length*stride+indices.length*4);
     const quat=new T.Quaternion(...from.slice(3,7)).invert(),origin=new T.Vector3(...from).multiplyScalar(.01);
@@ -165,7 +170,11 @@ export async function writeMesh(name,parts,info,output,art) {
       tangent.set(...(ax>az&&!horizontal?[-1,0,0]:[0,1,0])).applyQuaternion(quat);
       tangent.addScaledVector(dir,-dir.dot(tangent)).normalize();
       bitangent.set(...(horizontal?[-1,0,0]:[0,0,-1])).applyQuaternion(quat);
-      const flip=dir.clone().cross(tangent).dot(bitangent)<0;
+      let flip=dir.clone().cross(tangent).dot(bitangent)<0;
+      if(points[i].t?.lengthSq()>.1){
+        tangent.set(...direction(points[i].t)).applyQuaternion(quat).normalize();
+        flip=points[i].sign>0;
+      }
       const values=[...pos.toArray(),...dir.toArray(),uv.x,uv.y,...tangent.toArray()];
       if (!values.every(Number.isFinite)) throw Error('Non-finite '+name+' vertex');
       values.forEach((v,j)=>buffer.writeFloatLE(v,i*stride+4*j));

@@ -9,7 +9,7 @@ const up = new Vector3(0,1,0), right = new Vector3(1,0,0);
 export function bakeScene(parts) {
   const vertices=[], indices=[], colours=[];
   for (const part of parts) {
-    if (part.surface.glass || part.surface.glow) continue;
+    if (part.surface.glass || part.surface.glow || part.surface.dressing) continue;
     const offset=vertices.length/3;
     for (const {p} of part.points) vertices.push(p.x,p.y,p.z);
     for (const i of part.indices) indices.push(offset+i);
