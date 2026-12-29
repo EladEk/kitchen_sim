@@ -29,6 +29,12 @@ struct FStudioFinish
     bool bWood = false;
 };
 
+struct FStudioBlock
+{
+    FVector4 Bounds;
+    int32 Action = INDEX_NONE;
+};
+
 struct FStudioPart
 {
     UProceduralMeshComponent* Mesh = nullptr;
@@ -66,7 +72,12 @@ public:
     void Advance(float Delta);
     FString Toggle(int32 Index);
     void CloseAll();
+    FVector Walk(const FVector& From, const FVector& Step) const;
 
 private:
+    TArray<FStudioBlock> Blocks;
+    FVector4 Plot, Entry, Outside;
+    double Radius = 17;
+    bool CanStand(const FVector& Point) const;
     void SetTarget(int32 Index, bool bOpen);
 };

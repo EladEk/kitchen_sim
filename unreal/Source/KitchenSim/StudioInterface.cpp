@@ -7,6 +7,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -70,8 +71,17 @@ void AStudioPawn::DrawInterface()
     UGameViewportClient* Viewport=GetWorld()->GetGameViewport();
     if (!Viewport || bClean) return;
     TSharedRef<SOverlay> Screen = SNew(SOverlay).Visibility(EVisibility::SelfHitTestInvisible);
-    Interface=Screen;
-    Viewport->AddViewportWidgetContent(Screen, 20);
+    // This is a direct viewport overlay, outside the UMG DPI layer.
+    const TWeakObjectPtr<UGameViewportClient> WeakViewport(Viewport);
+    TSharedRef<SDPIScaler> Scaled = SNew(SDPIScaler)
+        .Visibility(EVisibility::SelfHitTestInvisible)
+        .DPIScale_Lambda([WeakViewport]{
+            FVector2D Size = FVector2D::ZeroVector;
+            if (WeakViewport.IsValid()) WeakViewport->GetViewportSize(Size);
+            return float(FMath::Clamp(FMath::Min(Size.X/1080.,Size.Y/540.),.65,3.));
+        })[Screen];
+    Interface=Scaled;
+    Viewport->AddViewportWidgetContent(Scaled, 20);
     if (!bReady)
     {
         Screen->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)

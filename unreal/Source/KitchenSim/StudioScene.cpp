@@ -79,7 +79,7 @@ void FStudioScene::Clear()
 {
     for (FStudioPart& Part : Parts) Part.Mesh->DestroyComponent();
     for (USpotLightComponent* Lamp : Lamps) Lamp->DestroyComponent();
-    Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
+    Blocks.Reset(); Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
     Paints.Reset(); Stones.Reset();
 }
 
@@ -116,6 +116,24 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Action.Label = A->GetStringField(TEXT("label"));
         for (const auto& Need : A->GetArrayField(TEXT("needs"))) Action.Dependencies.Add(Need->AsString());
         ActionIds.Add(Action.Id, Actions.Num()-1);
+    }
+    if (Id==1)
+    {
+        if (!Root->HasField(TEXT("walk"))) return false;
+        const FObject Plan = Root->GetObjectField(TEXT("walk"));
+        auto Rect = [](const FValues& A) {
+            return FVector4(A[0]->AsNumber(),A[1]->AsNumber(),A[2]->AsNumber(),A[3]->AsNumber());
+        };
+        Radius = Plan->GetNumberField(TEXT("radius"));
+        Plot = Rect(Plan->GetArrayField(TEXT("plot")));
+        Entry = Rect(Plan->GetArrayField(TEXT("entry")));
+        Outside = Rect(Plan->GetArrayField(TEXT("outside")));
+        for (const auto& Value : Plan->GetArrayField(TEXT("blocks")))
+        {
+            const FObject Block = Value->AsObject();
+            const int32* Slot = ActionIds.Find(Block->GetStringField(TEXT("action")));
+            Blocks.Add(FStudioBlock{Rect(Block->GetArrayField(TEXT("bounds"))), Slot ? *Slot : INDEX_NONE});
+        }
     }
     for (const auto& Value : Root->GetArrayField(TEXT("sections")))
     {
@@ -207,7 +225,8 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
     for (USpotLightComponent* Lamp : Lamps)
     {
         Lamp->SetLightColor(bNight ? FLinearColor(1,.64,.35) : FLinearColor(1,.85,.69));
-        Lamp->SetIntensity(bNight ? 840.f : bSunset ? 660.f : 320.f);
+        // Exposure is manual, so keep the local key in range with the 4 lux sun.
+        Lamp->SetIntensity(bNight ? 36.f : bSunset ? 23.f : 12.f);
     }
     return true;
 }
@@ -298,4 +317,58 @@ int32 FStudioScene::Pick(const FVector& Origin, const FVector& Direction) const
         }
     }
     return Target;
+}
+
+bool FStudioScene::CanStand(const FVector& Point) const
+{
+    auto Inside = [&](const FVector4& B){
+        return Point.X>=B.X && Point.Y>=B.Y && Point.X<=B.Z && Point.Y<=B.W;
+    };
+    if (!Inside(Entry) && (!Inside(Plot) || Inside(Outside))) return false;
+    for (const FStudioBlock& Block : Blocks)
+    {
+        if (Actions.IsValidIndex(Block.Action))
+        {
+            const FStudioAction& A = Actions[Block.Action];
+            // The exported shutter extends as its curve approaches one.
+            if (A.Id.StartsWith(TEXT("shutter:")) ? A.Amount < .1f : A.Amount > .9f) continue;
+        }
+        const FVector4& B = Block.Bounds;
+        const double Dx = Point.X - FMath::Clamp(Point.X,B.X,B.Z);
+        const double Dy = Point.Y - FMath::Clamp(Point.Y,B.Y,B.W);
+        if (Dx*Dx+Dy*Dy < Radius*Radius) return false;
+    }
+    return true;
+}
+
+FVector FStudioScene::Walk(const FVector& From, const FVector& Step) const
+{
+    if (SceneId!=1 || Blocks.IsEmpty()) return From;
+    FVector P = From;
+    if (!CanStand(P))
+    {
+        // A door may have closed around the camera. Return to the nearest free side.
+        bool bFound=false;
+        for (int32 Ring=1; Ring<=30 && !bFound; ++Ring)
+        {
+            int32 Best=MAX_int32;
+            for (int32 X=-Ring; X<=Ring; ++X)
+            for (int32 Y=-Ring; Y<=Ring; ++Y)
+            {
+                const int32 D=X*X+Y*Y;
+                if (D>=Best || FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=Ring) continue;
+                const FVector Test=From+FVector(X*5.,Y*5.,0.);
+                if (CanStand(Test)) { P=Test; Best=D; bFound=true; }
+            }
+        }
+        if (!bFound) return From;
+    }
+    const int32 Steps=FMath::Max(1,FMath::CeilToInt(Step.Size2D()/6.));
+    const FVector Dx(Step.X/Steps,0,0), Dy(0,Step.Y/Steps,0);
+    for (int32 I=0; I<Steps; ++I)
+    {
+        if (CanStand(P+Dx)) P+=Dx;
+        if (CanStand(P+Dy)) P+=Dy;
+    }
+    return P;
 }

@@ -39,11 +39,10 @@ void AStudioPawn::MoveCamera(float Dt)
     if (bWalk && !Travel.IsNearlyZero())
     {
         const FRotator Flat(0,Aim.Yaw,0);
-        Destination += Flat.RotateVector(FVector(Travel.Y,Travel.X,0))*FMath::Min(.075f,Dt)*145.;
-        Destination.X = FMath::Clamp(Destination.X,-3500.,2500.);
-        Destination.Y = FMath::Clamp(Destination.Y,-2500.,3500.);
+        const FVector Step = Flat.RotateVector(FVector(Travel.Y,Travel.X,0))*FMath::Min(.075f,Dt)*145.;
+        Destination = Studio.Walk(Destination,Step);
     }
-    Pivot = FMath::VInterpTo(Pivot,Destination,Dt,8.f);
+    Pivot = bWalk ? Destination : FMath::VInterpTo(Pivot,Destination,Dt,8.f);
     Angle = FMath::RInterpTo(Angle,Aim,Dt,10.f);
     Range = FMath::Lerp(Range,Zoom,1.-FMath::Exp(-10.*Dt));
     Lens->SetRelativeLocationAndRotation(Pivot-Angle.Vector()*Range,Angle);

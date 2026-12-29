@@ -1,4 +1,4 @@
-import {readFile,writeFile,mkdir,copyFile} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,copyFile,rm} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {join} from 'node:path';
 import sharp from 'sharp';
@@ -12,7 +12,8 @@ import {createKitchen} from '../../src/scene.js';
 import {createHomeScene} from '../../src/home-scene.js';
 import {buildBuildingContext} from '../../src/building-scene.js';
 import {BUILDING_CENTER} from '../../src/building-layout.mjs';
-import {normalizeHomeSettings,ROOMS} from '../../src/home-model.mjs';
+import {normalizeHomeSettings,ROOMS,DOORS,WINDOWS,ALL_HOME_PARTS,FURNITURE,
+  PLOT,HOUSE,PUBLIC_ENTRY,ENTRANCE_SERVICES,polygonBounds,collisionBoxes,clearStandingPosition} from '../../src/home-model.mjs';
 import {DEFAULTS,ROOM,ISLAND,MATERIALS,STONES,getModule} from '../../src/model.mjs';
 import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
@@ -20,6 +21,7 @@ import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=join(root,'unreal/Content/StudioData'),art=join(root,'unreal/SourceArt');
 for (const dir of [out,art]) await mkdir(dir,{recursive:true});
+await rm(join(out,'version.txt'),{force:true});
 
 // Preserve the exact embedded texture assigned by GLTFLoader. Translate WebP
 // once to lossless PNG for Unreal's asset importer, including normal and ORM.
@@ -95,16 +97,45 @@ async function kitchen() {
   await writeMesh('kitchen',collect(model.group,motions,'kitchen'),info,out,art);model.dispose();
 }
 const settings=normalizeHomeSettings({cutaway:false,openDoors:[],showWater:false,showElectrical:false,showContractorMep:false,showSecurityCameras:false});
+function describe(id) {
+  const [kind,key]=id.split(':');
+  if(kind==='door') return DOORS.find(o=>o.id===key)?.he||'דלת';
+  if(kind==='shutter') return 'תריס · '+[...DOORS,...WINDOWS].find(o=>o.id===key).he;
+  const item=ALL_HOME_PARTS.find(o=>o.id===id);
+  const piece=FURNITURE.find(f=>f.id===kind);
+  const room=ROOMS.find(r=>r.id===piece?.roomId)?.he;
+  const service={'entry-pipes':'צנרת','entry-hot-water':'מים חמים','entry-unseen':'ארון שירות'};
+  return [service[kind]||room,item?.he||kind].filter(Boolean).join(' · ');
+}
+
+// Preserve the plan's axis-aligned wall gaps, doors, furniture and fenced plot.
+// Source (x,z) metres become Unreal (-z,x) centimetres.
+function walkPlan(boxes) {
+  const bounds=b=>[-b.maxZ*100,b.minX*100,-b.minZ*100,b.maxX*100];
+  const fixed=boxes.map(b=>({bounds:bounds(b),action:b.doorId?'door:'+b.doorId:b.shedDoor?'garden-shed:door':''}));
+  const open=collisionBoxes(DOORS.map(d=>d.id),true,['patio']);
+  for(const b of open){
+    if(b.doorId)fixed.push({bounds:bounds(b),action:''}); // fixed half of the slider
+    if(b.shutterId)fixed.push({bounds:bounds(b),action:'shutter:'+b.shutterId});
+  }
+  const r=HOUSE.playerRadius,entry=ENTRANCE_SERVICES.context,plot=polygonBounds(PLOT);
+  return {radius:r*100,blocks:fixed,
+    plot:bounds({minX:plot.minX+r,maxX:plot.maxX-r,minZ:plot.minZ+r,maxZ:plot.maxZ-r}),
+    entry:bounds({minX:entry.minX-r,maxX:entry.maxX-r,minZ:entry.minZ+r,maxZ:entry.maxZ-r}),
+    outside:bounds(polygonBounds(PUBLIC_ENTRY))};
+}
+
 async function apartment() {
   const model=createHomeScene(settings,{mode:'overview',context:false,daylight:false});
   const bindings=model.motions.map(m=>[m.id,[m.object]]);
   const move=open=>{for(const m of model.motions) m.object[m.axis][m.property]=open?m.openTarget:m.closedTarget??0;};
   move(false);
   const motions=captureMotion(model.group,bindings,()=>move(true),()=>move(false));
+  const boxes=collisionBoxes();
   const views=[camera('דירת גן',[9,18,17],[6,0,6])];
   for (const r of ROOMS) {
     if(!r.walk||!r.polygon.length)continue;
-    const [x,z]=r.walk,mid=new T.Vector2();
+    const [x,z]=clearStandingPosition(r.walk,boxes),mid=new T.Vector2();
     for(const point of r.polygon)mid.add(new T.Vector2(...point));
     mid.multiplyScalar(1/r.polygon.length).sub(new T.Vector2(x,z));
     if(mid.length()<.2)mid.set(0,-1);
@@ -112,8 +143,8 @@ async function apartment() {
     views.push(camera(r.he,[x,1.61,z],[x+mid.x*2,1.32,z+mid.y*2]));
   }
   const parts=collect(model.group,motions,'home');
-  const actions=[...new Set(parts.map(p=>p.action).filter(Boolean))].map(id=>({id,label:id.startsWith('door:')?'דלת':id.startsWith('shutter:')?'תריס':'ריהוט',needs:[]}));
-  await writeMesh('home',parts,{actions,views,lamps:lamps(model.group)},out,art);
+  const actions=[...new Set(parts.map(p=>p.action).filter(Boolean))].map(id=>({id,label:describe(id),needs:[]}));
+  await writeMesh('home',parts,{actions,views,walk:walkPlan(boxes),lamps:lamps(model.group)},out,art);
   model.dispose();
 }
 async function building() {
