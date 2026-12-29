@@ -1,0 +1,29 @@
+plugins {
+    id 'com.android.application' version '8.10.1'
+}
+
+android {
+    namespace 'com.eladek.kitchensim'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.eladek.kitchensim'
+        minSdk 29
+        targetSdk 36
+        versionCode 182
+        versionName '1.0.0'
+    }
+    sourceSets.main.assets.srcDir layout.buildDirectory.dir('generated/studio')
+    androidResources.noCompress += ['glb', 'ktx2', 'wasm']
+}
+
+def bundleStudio = tasks.register('bundleStudio', Exec) {
+    workingDir rootProject.projectDir.parentFile
+    commandLine 'node', 'scripts/build-android.mjs'
+    inputs.files(fileTree(workingDir) {
+        include 'android/client/**', 'src/**', 'scripts/**', 'public-view/**',
+                'public/decoders/**', 'public/materials/runtime/**', 'public/materials/interior-atlas-r22.png',
+                'package*.json'
+    })
+    outputs.dir layout.buildDirectory.dir('generated/studio')
+}
+tasks.named('preBuild').configure { dependsOn bundleStudio }

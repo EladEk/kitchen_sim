@@ -21,3 +21,7 @@
 
 ## Remaining
 - Wait for PR #24 CI / review.
+
+## Android R182 · feature/android-studio-r182
+- Base release R181 at d2bdefc. Added Android 10+ Activity, resource isolation, native PNG export and Gradle configuration.
+- In progress: offline bundle, touch design, real-time rendering, build and verification. No release or device test yet.

@@ -11,3 +11,13 @@ tmp/
 
 # Incomplete source-asset transfer staging files.
 public/**/.*
+
+# Android tooling and local signing
+.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+*.jks
+*.keystore
+*.apk
+*.aab
