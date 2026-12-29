@@ -1,7 +1,9 @@
 """Build the editor module, generate native assets and package the Android application."""
 import argparse
 import json
+import math
 import os
+import re
 import platform
 import shutil
 import struct
@@ -29,12 +31,52 @@ def require(condition, message):
         raise RuntimeError(str(message))
 
 
+def verify_actions(manifest):
+    actions = {a["id"]: a["needs"] for a in manifest["actions"]}
+    require(len(actions) == len(manifest["actions"]) and "" not in actions, "Invalid action IDs")
+    resolved = set()
+    while len(resolved) < len(actions):
+        ready = {name for name, needs in actions.items() if set(needs) <= resolved} - resolved
+        require(ready, "Dependency cycle or unknown prerequisite")
+        resolved.update(ready)
+    return resolved
+
+
+def check_walk(manifest, actions):
+    plan = manifest["walk"]
+    radius = plan["radius"]
+    require(radius > 0 and plan["blocks"], "Invalid walking plan")
+
+    def inside(key, x, y):
+        a, b, c, d = plan[key]
+        return a <= x <= c and b <= y <= d
+
+    for view in manifest["views"][1:]:
+        x, y, _ = view["eye"]
+        require(inside("entry", x, y) or (inside("plot", x, y) and not inside("outside", x, y)),
+                "Camera outside apartment plot")
+        for block in plan["blocks"]:
+            a, b, c, d = block["bounds"]
+            key = block["action"]
+            require(a <= c and b <= d and (not key or key in actions), "Invalid wall or door")
+            if key.startswith("shutter:"):
+                continue
+            dx, dy = x - max(a, min(c, x)), y - max(b, min(d, y))
+            require(dx*dx + dy*dy >= radius*radius, "Camera collides at " + view["name"])
+
+
 def verify_assets():
+    info = json.loads(UPROJECT.read_text(encoding="utf-8"))
+    require(info["EngineAssociation"] == "5.9", "Project is not targeting Unreal Engine 5.9")
+    require((DATA / "version.txt").read_text(encoding="utf-8").strip() == "Kitchen Sim UE5.9 • geometry 1",
+            "Bake incomplete or incompatible. Rebuild with --refresh")
     scans = json.loads((ART / "scans.json").read_text(encoding="utf-8"))
     require(scans, "Missing furniture materials")
-    for maps in scans.values():
+    for name, maps in scans.items():
+        require(re.fullmatch(r"scan[0-9a-f]{12}", name) and "Colour" in maps, "Invalid PBR material")
         for tex in maps.values():
-            require((ART / (tex + ".png")).is_file(), tex)
+            require(re.fullmatch(r"Tex[0-9a-f]{16}(Colour|Normal|ORM)", tex) and
+                    (ART / (tex + ".png")).stat().st_size > 64, tex)
     for family in ("Wood", "Stone", "Plaster", "Floor"):
         for suffix in ("Normal", "Rough"):
             require((ART / (family + suffix + ".jpg")).is_file(), family + suffix)
@@ -44,19 +86,34 @@ def verify_assets():
         manifest = json.loads((DATA / (scene + ".json")).read_text(encoding="utf-8"))
         require(manifest["format"] == 1 and manifest["stride"] == 48, "Incompatible mesh format")
         require(manifest["views"] and manifest["sections"], "Empty scene " + scene)
-        actions = {a["id"] for a in manifest["actions"]}
+        actions = verify_actions(manifest)
+        if scene == "home":
+            check_walk(manifest, actions)
+        if scene == "kitchen":
+            require(manifest["paints"] and manifest["stones"] and actions, "Missing kitchen options")
+            require({"base", "upper", "stone"} <= {part["role"] for part in manifest["sections"]},
+                    "Missing configurable finishes")
         animated = set()
         at = 0
         with (DATA / (scene + ".mesh")).open("rb") as stream:
             for part in manifest["sections"]:
                 count, indices = part["vertices"], part["indices"]
-                require(part["offset"] == at and count >= 3 and indices % 3 == 0, "Invalid mesh section")
+                require(part["offset"] == at and count >= 3 and indices >= 3 and indices % 3 == 0, "Invalid mesh section")
                 require(len(part["from"]) == len(part["to"]) == 10, "Invalid transforms")
+                for pose in (part["from"], part["to"]):
+                    require(all(map(math.isfinite, pose)) and min(map(abs, pose[7:])) > 0, "Bad transform")
+                require(not part["action"] or part["action"] in actions, "Unknown animated part")
                 if part["action"] and part["from"] != part["to"]:
                     animated.add(part["action"])
                 if part["family"].startswith("scan"):
                     require(part["family"] in scans, "Unresolved PBR set")
-                stream.seek(count * 48, 1)
+                else:
+                    require(part["family"] in {"plain", "wood", "floor", "stone", "plaster"}, "Bad material")
+                vertices = stream.read(count * 48)
+                require(len(vertices) == count * 48, "Truncated vertex data")
+                for vertex in struct.iter_unpack("<11f4x", vertices):
+                    if not all(map(math.isfinite, vertex)):
+                        raise RuntimeError("Invalid position, UV or tangent")
                 raw = stream.read(indices * 4)
                 require(len(raw) == indices * 4 and max(i[0] for i in struct.iter_unpack("<I", raw)) < count,
                         "Invalid triangle index")
@@ -145,6 +202,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (OSError, ValueError, KeyError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
+    except (OSError, ValueError, TypeError, KeyError, RuntimeError, subprocess.CalledProcessError, zipfile.BadZipFile) as error:
         print("Build stopped:", error, file=sys.stderr)
         sys.exit(1)
