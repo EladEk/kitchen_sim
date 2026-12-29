@@ -1,3 +1,9 @@
+# Kitchen Sim · Android · Unreal Engine 5.9
+
+[מדריך בנייה והפעלה ל־Android](unreal/README.md) · [פרויקט Unreal](unreal/KitchenSim.uproject)
+
+סקריפט הבנייה נמצא בתיקיית `unreal`. בהרצה מתוך Git יש להתקין גם Node.js 24 ליצירת המודלים. הוראות האתר המקורי מופיעות בהמשך.
+
 # HOME STUDIO R178 — Clean Source
 
 Source commit: 79ba5c34a524fa7dcf13b69270949f0fba0eeb62

@@ -62,7 +62,7 @@ class LauncherTests(unittest.TestCase):
                 if "-run=pythonscript" in args:
                     (self.project / "Saved" / "StudioMaterials.ready").write_text("5.9")
 
-            with patch.multiple(build, PROJECT=self.project, WIN=win, run=record):
+            with patch.multiple(build, PROJECT=self.project, WIN=win, run=record), patch("builtins.print"):
                 build.package(self.engine, True)
                 self.assertEqual(len(calls), 2)
                 self.assertEqual(calls[0][2], "Win64" if win else "Linux")
