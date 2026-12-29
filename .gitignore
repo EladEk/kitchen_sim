@@ -12,12 +12,19 @@ tmp/
 # Incomplete source-asset transfer staging files.
 public/**/.*
 
-# Android tooling and local signing
-.gradle/
-android/**/build/
-android/local.properties
-android/.idea/
+# Unreal generated content and local signing
+unreal/Binaries/
+unreal/DerivedDataCache/
+unreal/Intermediate/
+unreal/Saved/
+unreal/Content/StudioData/
+unreal/Content/StudioGenerated/
+unreal/SourceArt/
+unreal/Artifacts/
+unreal/.vs/
+unreal/*.sln
 *.jks
 *.keystore
 *.apk
 *.aab
+__pycache__/

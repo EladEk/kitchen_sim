@@ -1,3 +1,10 @@
+# Android • Unreal Engine 5.9
+
+- Base main: d2bdefc (R181). Branch: feature/android-studio-r182.
+- Requested target changed to native UE 5.9. Removed the superseded Android WebView prototype from this branch.
+- Project and packaging configuration committed. Asset conversion, game module, controls, lighting and build tooling in progress.
+- No licensed editor/Android build installation in this workspace. User requested project and build script. No APK or device validation claimed.
+
 # Progress checkpoint
 
 ## Released commit
@@ -22,6 +29,3 @@
 ## Remaining
 - Wait for PR #24 CI / review.
 
-## Android R182 · feature/android-studio-r182
-- Base release R181 at d2bdefc. Added Android 10+ Activity, resource isolation, native PNG export and Gradle configuration.
-- In progress: offline bundle, touch design, real-time rendering, build and verification. No release or device test yet.

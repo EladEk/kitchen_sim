@@ -1,9 +1,0 @@
-<resources>
-    <color name="ink">#142724</color>
-    <style name="StudioTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">@color/ink</item>
-        <item name="android:statusBarColor">@color/ink</item>
-        <item name="android:navigationBarColor">@color/ink</item>
-        <item name="android:colorAccent">#E3B87D</item>
-    </style>
-</resources>
