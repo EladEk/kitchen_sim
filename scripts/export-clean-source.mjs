@@ -12,7 +12,7 @@ const git=(...args)=>execFileSync('git',['-C',source,...args],{encoding:'utf8'})
 if(git('status','--porcelain'))throw Error('Commit source changes before exporting.');
 const commit=git('rev-parse','HEAD'),files=git('ls-files','-z').split('\0').filter(Boolean),fileSet=new Set(files);
 await mkdir(dirname(output),{recursive:true});const staging=await mkdtemp(join(dirname(output),'.homestudio-clean-'));
-const essentialTests=new Set(['src/apartment-view-r178.test.mjs','src/document-access.test.mjs','src/vault-runtime.test.mjs','src/scene-state.test.mjs','src/kitchen-kinematics.test.mjs','src/photoreal-lifecycle.test.mjs','src/photoreal-upgrades.test.mjs','src/material-pipeline.test.mjs','src/rendering-fixes-r173.test.mjs','public-view/photo-capture-runtime.test.mjs','public-view/gpu-selection.test.mjs','public-view/walking-dda.test.mjs']);
+const essentialTests=new Set(['src/apartment-view-r178.test.mjs','src/document-access.test.mjs','src/vault-runtime.test.mjs','src/scene-state.test.mjs','src/kitchen-kinematics.test.mjs','src/openings.test.mjs','src/kitchen-return.test.mjs','src/photoreal-lifecycle.test.mjs','src/photoreal-upgrades.test.mjs','src/material-pipeline.test.mjs','src/rendering-fixes-r173.test.mjs','public-view/photo-capture-runtime.test.mjs','public-view/gpu-selection.test.mjs','public-view/walking-dda.test.mjs']);
 const selected=new Set([...(fileSet.has(`${APP_REVISION}-CHANGES.md`)?[`${APP_REVISION}-CHANGES.md`]:[]),'.env.example','.gitignore','package.json','package-lock.json','index.html','district.html','vite.config.js','vercel.json']);
 for(const file of files){
  if(includeUnreal && /^(unreal|scripts\/unreal)\//.test(file))selected.add(file);
