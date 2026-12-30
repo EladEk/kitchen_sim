@@ -8,6 +8,8 @@ public class KitchenSimEditorTarget : TargetRules
         DefaultBuildSettings = BuildSettingsVersion.Latest;
         IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
         ExtraModuleNames.Add("KitchenSim");
+        // Editor targets share UnrealEditor binaries unless the environment is unique.
+        BuildEnvironment = TargetBuildEnvironment.Unique;
         // Source files are UTF-8 with Hebrew string literals in TEXT().
         if (Platform == UnrealTargetPlatform.Win64)
         {
