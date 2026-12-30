@@ -16,7 +16,7 @@
 - `python3 unreal/Tools/build.py --verify` — 8 buildings, **44 unit slots**, 58 furniture kinds, 156 studio overlays, 391 door actions, tour map walls on every floor.
 - `python3 unreal/Tools/test_build.py` — four launcher tests.
 - `npm test` — 199/199.
-- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-185-Clean.zip` (83,635,665 bytes, SHA-256 `b7ef6bb00686e137679fe4bd2a1c469341bc68b323f0a0e969a882c292706a91`) includes revision-7 StudioData, `furniture-catalog.json`, `studio.json`, and `unreal/PARITY.md`.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-185-Clean.zip` (83,635,664 bytes, SHA-256 `34174947b12decc7e28078f421dad6161caa1b2285b210a87ff9834e6e7287c0`) includes revision-7 StudioData, `furniture-catalog.json`, `studio.json`, and `unreal/PARITY.md`.
 - PR #31 merged to `main` as `453ee64`. This follow-up is rebased onto `main`.
 - No UE 5.9 Windows worker connected; APK not packaged.
 
