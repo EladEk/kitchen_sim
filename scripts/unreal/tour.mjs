@@ -64,22 +64,23 @@ export function furnitureCatalog(){
 
 function floorUnits(level){
   const floor=BUILDING_FLOORS[level];
-  return floor.units.filter(u=>{
-    const duplex=duplexForUnit(u.number,level);
-    return !duplex||level===duplex.entryFloor;
-  }).map(u=>{
+  // Keep every floor slot. Duplex 32 occupies floors 5 and 6; destinationStart
+  // already routes the upper slot to the entry-floor landing.
+  return floor.units.map(u=>{
     const dest=`unit:${u.number}:${level}`;
     const start=destinationStart(dest,settings,[]);
     const poly=u.polygon;
+    const duplex=duplexForUnit(u.number,level);
     return {
       number:u.number,
       destination:dest,
-      duplex:!!duplexForUnit(u.number,level),
-      eye:uePoint(start.position,HOUSE.eyeHeight+level*BUILDING.storey),
+      duplex:!!duplex,
+      duplexUpper:!!duplex&&level===duplex.upperFloor,
+      eye:uePoint(start.position,HOUSE.eyeHeight+start.floor*BUILDING.storey),
       look:uePoint([
         start.position[0]-Math.sin(start.yaw)*2,
         start.position[1]-Math.cos(start.yaw)*2
-      ],HOUSE.eyeHeight*.82+level*BUILDING.storey),
+      ],HOUSE.eyeHeight*.82+start.floor*BUILDING.storey),
       bounds:boundsOf(polyBounds(poly)),
       polygon:poly.map(([x,z])=>[-z*100,x*100])
     };
@@ -103,11 +104,25 @@ function floorLifts(level){
 }
 
 function floorBlocks(level){
-  const boxes=buildingBoxes(level,settings,[]);
-  return boxes.map(b=>{
-    const action=b.buildingDoorId?`door:${b.buildingDoorId}`:(b.liftDoor?`lift:${b.liftDoor}`:'');
-    return {bounds:boundsOf(b),action,minY:(b.minY??level*BUILDING.storey)*100,maxY:(b.maxY??(level+1)*BUILDING.storey)*100};
+  const source=BUILDING_INTERIORS.floors[level];
+  const closed=normalizeHomeSettings({
+    ...settings,
+    closedBuildingDoors:(source.doors||[]).map(d=>d.id)
   });
+  const openBoxes=buildingBoxes(level,settings,[]);
+  const doorBoxes=buildingBoxes(level,closed,[]).filter(b=>b.buildingDoorId);
+  const pack=(b,action)=>({
+    bounds:boundsOf(b),
+    action,
+    minY:(b.minY??level*BUILDING.storey)*100,
+    maxY:(b.maxY??(level+1)*BUILDING.storey)*100
+  });
+  // Open-leaf boxes stay solid. Closed-leaf boxes drop out of the walk while
+  // the matching door action is open, matching public-view collision.
+  return [
+    ...openBoxes.map(b=>pack(b, b.liftDoor?`lift:${b.liftDoor}`:'')),
+    ...doorBoxes.map(b=>pack(b, `door:${b.buildingDoorId}`))
+  ];
 }
 
 function floorDomains(level){
@@ -166,6 +181,8 @@ export function tourManifest(){
     district:districtMembers(),
     floors,
     destinations,
+    unitSlots:floors.reduce((n,f)=>n+f.units.length,0),
+    uniqueUnits:new Set(floors.flatMap(f=>f.units.map(u=>u.number))).size,
     defaultDestination:'unit:4:0'
   };
 }

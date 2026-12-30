@@ -20,6 +20,7 @@ import {LONG,SHORT,UPPERS,ISLAND_UNITS,COUNTER,WINDOW,DEFAULTS,ROOM,ISLAND,MATER
 import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
 import {tourManifest,tourViews,furnitureCatalog,districtMembers} from './tour.mjs';
+import {studioManifest,floorMaps,collectDoorBindings} from './studio.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=join(root,'unreal/Content/StudioData'),art=join(root,'unreal/SourceArt');
@@ -158,24 +159,42 @@ async function building() {
   const group=new T.Group(),resources=[];
   // Walk mode includes traced interiors for 4102. Furniture stays out of the
   // bake so the APK stays smaller; the native editor places runtime pieces.
-  buildBuildingContext({group,resources,settings,mode:'walk'});
+  buildBuildingContext({group,resources,settings,mode:'walk',interactiveDoors:true});
   group.traverse(o=>{
     const part=o.userData.part||'';
     // Drop labels, furniture, and service overlays — native overlays come later.
     if (/building-unit-label|building-apartment-highlight|electrical-|water-|hvac-|safe-vent|annotation|highlight|marker/
       .test(part)||o.userData.furnitureRender||o.userData.serviceLayer) o.visible=false;
     if (!o.isMesh) return;
-    const level=o.userData.level??o.userData.buildingFloor;
+    const level=o.userData.level??o.userData.buildingFloor??o.userData.tourDoor?.level;
     o.userData.exportStorey=Number.isInteger(level)?level:-1;
     // Only true facade/balcony/roof shells are instanced across the district.
     o.userData.exportShell=/^building-(facade|balcony|roof|parapet)/.test(part)||/^lobby-entry/.test(part);
   });
   const tour=tourManifest();
-  // Door meshes are not yet motion-captured for Unreal; keep door boxes as
-  // permanent walk blockers. Elevator travel teleports between landings.
-  const parts=collect(group,new Map(),'building');
+  const maps=floorMaps(group);
+  for (const floor of tour.floors) floor.map=maps[floor.level]||{level:floor.level,walls:[],doors:[],furniture:[]};
+  const doors=collectDoorBindings(group);
+  const bindings=doors.map(d=>[d.id,[d.object]]);
+  const pose=opened=>{
+    for (const d of doors) {
+      d.object[d.door.axis][d.door.property]=opened?d.door.open:d.door.closed;
+    }
+  };
+  pose(false);
+  const motions=captureMotion(group,bindings,()=>pose(true),()=>pose(false));
+  // Building doors start open, matching the public tour. Collision skips a
+  // door block while its action amount stays above the walk threshold.
+  pose(true);
+  const parts=collect(group,motions,'building');
+  const actions=doors.map(d=>({
+    id:d.id,
+    label:'דלת · '+d.door.id,
+    needs:[],
+    defaultOpen:d.door.defaultOpen!==false
+  }));
   await writeMesh('building',parts,{
-    actions:[],
+    actions,
     views:tourViews(tour),
     lamps:[],
     tour,
@@ -183,9 +202,10 @@ async function building() {
   },out,art);
   for(const r of resources)r.dispose?.();
   await writeFile(join(out,'furniture-catalog.json'),JSON.stringify(furnitureCatalog()));
+  await writeFile(join(out,'studio.json'),JSON.stringify(studioManifest()));
 }
 await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 6\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 7\n');

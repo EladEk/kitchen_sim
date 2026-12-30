@@ -55,6 +55,8 @@ private:
     bool bWalk = false;
     bool bReady = false;
     bool bShowMap = false;
+    bool bFurnitureDrag = false;
+    bool bShowReport = false;
     bool bPressed[2] = {false, false};
     bool bMouse = false;
     bool bDragged = false;

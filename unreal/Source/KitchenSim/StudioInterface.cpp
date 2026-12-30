@@ -9,8 +9,11 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Layout/SDPIScaler.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Rendering/DrawElements.h"
+#include "Misc/DateTime.h"
 
 namespace StudioUI
 {
@@ -59,6 +62,87 @@ void Button(TSharedRef<SHorizontalBox> Row, FString Text, bool bActive,
               .OnClicked_Lambda([Command=MoveTemp(Command)](){ Command(); return FReply::Handled(); })
               [Contents] ] ];
 }
+
+class SStudioFloorMap : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SStudioFloorMap) {}
+        SLATE_ARGUMENT(TArray<TArray<FVector2D>>, Walls)
+        SLATE_ARGUMENT(TArray<TArray<FVector2D>>, Units)
+        SLATE_ARGUMENT(TArray<FLinearColor>, UnitColors)
+        SLATE_ARGUMENT(TArray<TArray<FVector2D>>, Doors)
+        SLATE_ARGUMENT(FVector2D, Pose)
+        SLATE_ARGUMENT(FVector2D, Look)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& InArgs)
+    {
+        Walls = InArgs._Walls;
+        Units = InArgs._Units;
+        UnitColors = InArgs._UnitColors;
+        Doors = InArgs._Doors;
+        Pose = InArgs._Pose;
+        Look = InArgs._Look;
+        TArray<FVector2D> All;
+        auto Collect = [&](const TArray<TArray<FVector2D>>& Rings)
+        {
+            for (const TArray<FVector2D>& Ring : Rings) All.Append(Ring);
+        };
+        Collect(Walls); Collect(Units); Collect(Doors);
+        All.Add(Pose);
+        Min = FVector2D(1e9,1e9); Max = FVector2D(-1e9,-1e9);
+        for (const FVector2D& P : All)
+        {
+            Min.X = FMath::Min(Min.X, P.X); Min.Y = FMath::Min(Min.Y, P.Y);
+            Max.X = FMath::Max(Max.X, P.X); Max.Y = FMath::Max(Max.Y, P.Y);
+        }
+        if (Max.X <= Min.X) { Min = FVector2D(-400,-400); Max = FVector2D(400,400); }
+        Min -= FVector2D(40,40); Max += FVector2D(40,40);
+    }
+
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(280.f, 248.f); }
+
+    virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& Cull,
+        FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override
+    {
+        const FVector2D Size = Geo.GetLocalSize();
+        const float SpanX = FMath::Max(1.f, float(Max.X-Min.X));
+        const float SpanY = FMath::Max(1.f, float(Max.Y-Min.Y));
+        const float Scale = FMath::Min(Size.X/SpanX, Size.Y/SpanY);
+        auto Map = [&](const FVector2D& P)
+        {
+            return FVector2D((P.X-Min.X)*Scale + (Size.X-SpanX*Scale)*.5f,
+                Size.Y - ((P.Y-Min.Y)*Scale + (Size.Y-SpanY*Scale)*.5f));
+        };
+        auto DrawRing = [&](const TArray<FVector2D>& Ring, FLinearColor Colour, float Width)
+        {
+            if (Ring.Num() < 2) return;
+            TArray<FVector2D> Points;
+            for (const FVector2D& P : Ring) Points.Add(Map(P));
+            Points.Add(Map(Ring[0]));
+            FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Points,
+                ESlateDrawEffect::None, Colour, true, Width);
+        };
+        for (const TArray<FVector2D>& Wall : Walls) DrawRing(Wall, FLinearColor(.86f,.82f,.7f,.95f), 1.4f);
+        for (int32 I=0; I<Units.Num(); ++I)
+            DrawRing(Units[I], UnitColors.IsValidIndex(I) ? UnitColors[I] : FLinearColor(.35f,.55f,.5f,.8f), 1.2f);
+        for (const TArray<FVector2D>& Door : Doors) DrawRing(Door, FLinearColor(.92f,.64f,.32f,1.f), 2.f);
+        const FVector2D Eye = Map(Pose), Ahead = Map(Pose + Look * 80.f);
+        TArray<FVector2D> Heading = {Eye, Ahead};
+        FSlateDrawElement::MakeLines(Out, Layer+1, Geo.ToPaintGeometry(), Heading,
+            ESlateDrawEffect::None, FLinearColor(.2f,.85f,.7f,1.f), true, 2.4f);
+        TArray<FVector2D> Mark = {Eye + FVector2D(-4,-4), Eye + FVector2D(4,4)};
+        FSlateDrawElement::MakeLines(Out, Layer+1, Geo.ToPaintGeometry(), Mark,
+            ESlateDrawEffect::None, FLinearColor(.95f,.95f,.9f,1.f), true, 3.f);
+        return Layer+2;
+    }
+
+private:
+    TArray<TArray<FVector2D>> Walls, Units, Doors;
+    TArray<FLinearColor> UnitColors;
+    FVector2D Pose = FVector2D::ZeroVector, Look = FVector2D(0,1);
+    FVector2D Min = FVector2D::ZeroVector, Max = FVector2D::ZeroVector;
+};
 }
 
 void AStudioPawn::ClearInterface()
@@ -171,6 +255,29 @@ void AStudioPawn::DrawInterface()
         if (Studio.SceneId==0) Button(Choices,TEXT("תאורת משטח"),bStrip,[this]{
             bStrip=!bStrip;Illuminate();SavePreferences();DrawInterface();
         });
+        if (Studio.SceneId!=2)
+        {
+            Button(Choices,TEXT("יום −"),false,[this]{
+                Studio.SolarMinutes=FMath::Clamp(Studio.SolarMinutes-30,0,1410); Lighting=0; Illuminate(); DrawInterface();
+            });
+            Choices->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6,0)
+                [Label(FString::Printf(TEXT("%s  %02d:%02d"),*Studio.SolarDate,Studio.SolarMinutes/60,Studio.SolarMinutes%60),Gold,14)];
+            Button(Choices,TEXT("יום +"),false,[this]{
+                Studio.SolarMinutes=FMath::Clamp(Studio.SolarMinutes+30,0,1410); Lighting=0; Illuminate(); DrawInterface();
+            });
+            Button(Choices,TEXT("תאריך −"),false,[this]{
+                FDateTime Date;
+                if (FDateTime::ParseIso8601(*(Studio.SolarDate+TEXT("T12:00:00Z")), Date))
+                    Studio.SolarDate=(Date-FTimespan::FromDays(1)).ToIso8601().Left(10);
+                Lighting=0; Illuminate(); DrawInterface();
+            });
+            Button(Choices,TEXT("תאריך +"),false,[this]{
+                FDateTime Date;
+                if (FDateTime::ParseIso8601(*(Studio.SolarDate+TEXT("T12:00:00Z")), Date))
+                    Studio.SolarDate=(Date+FTimespan::FromDays(1)).ToIso8601().Left(10);
+                Lighting=0; Illuminate(); DrawInterface();
+            });
+        }
     }
     if (Panel==5)
     {
@@ -269,14 +376,94 @@ void AStudioPawn::DrawInterface()
                 {
                     FStudioFurnitureItem& Item=Studio.Furniture[SelectedFurniture];
                     Studio.MoveFurniture(SelectedFurniture,Item.Position,Item.YawDegrees+90.f);
+                    ShowMessage(Studio.PlacementHint(SelectedFurniture));
+                    DrawInterface();
+                }
+            });
+            Button(Choices,TEXT("שכפול"),false,[this]{
+                Studio.DuplicateFurniture(SelectedFurniture);
+                SelectedFurniture=Studio.Furniture.Num()-1;
+                ShowMessage(TEXT("הפריט שוכפל")); DrawInterface();
+            });
+            Button(Choices,TEXT("רחב+"),false,[this]{Studio.ResizeFurniture(SelectedFurniture,10,0,0);DrawInterface();});
+            Button(Choices,TEXT("עומק+"),false,[this]{Studio.ResizeFurniture(SelectedFurniture,0,10,0);DrawInterface();});
+            Button(Choices,TEXT("הזז"),false,[this]{
+                if (Studio.Furniture.IsValidIndex(SelectedFurniture))
+                {
+                    FStudioFurnitureItem& Item=Studio.Furniture[SelectedFurniture];
+                    Studio.PushHistory();
+                    Studio.MoveFurniture(SelectedFurniture,Item.Position+FVector(20,0,0),Item.YawDegrees,false);
+                    ShowMessage(Studio.PlacementHint(SelectedFurniture));
                     DrawInterface();
                 }
             });
         }
+        Button(Choices,Studio.bFurnitureSnap?TEXT("הצמדה"):TEXT("חופשי"),Studio.bFurnitureSnap,[this]{
+            Studio.bFurnitureSnap=!Studio.bFurnitureSnap; DrawInterface();
+        });
+        Button(Choices,TEXT("בטל"),false,[this]{
+            ShowMessage(Studio.UndoFurniture()?TEXT("בוטל"):TEXT("אין פעולה לביטול")); DrawInterface();
+        });
+        Button(Choices,TEXT("שחזר"),false,[this]{
+            ShowMessage(Studio.RedoFurniture()?TEXT("שוחזר"):TEXT("אין פעולה לשחזור")); DrawInterface();
+        });
         Button(Choices,TEXT("שמירה"),false,[this]{
             Studio.SaveFurnitureLayout(Studio.FurnitureScopeKey());
             ShowMessage(TEXT("הפריסה נשמרה במכשיר")); DrawInterface();
         });
+        Button(Choices,TEXT("מדף"),false,[this]{
+            const FString Title=FString::Printf(TEXT("פריסה %d"),Studio.SavedLayouts.Num()+1);
+            ShowMessage(Studio.SaveNamedLayout(Title)?TEXT("הפריסה נשמרה במדף"):TEXT("לא ניתן לשמור"));
+            DrawInterface();
+        });
+        for (int32 I=0; I<Studio.SavedLayouts.Num(); ++I)
+        {
+            const FString Title=Studio.SavedLayouts[I].Title;
+            Button(Choices,Title,false,[this,I]{
+                ShowMessage(Studio.LoadNamedLayout(I)?TEXT("הפריסה נטענה"):TEXT("הפריסה חסרה"));
+                DrawInterface();
+            });
+        }
+        Button(Choices,TEXT("ייצוא"),false,[this]{
+            ShowMessage(Studio.ExportLayoutFile()?TEXT("הקובץ נשמר ב־Saved/Studio"):TEXT("הייצוא נכשל"));
+        });
+        Button(Choices,TEXT("ייבוא"),false,[this]{
+            ShowMessage(Studio.ImportLayoutFile()?TEXT("הפריסה יובאה"):TEXT("אין קובץ לייבוא"));
+            DrawInterface();
+        });
+    }
+    if (Panel==9 && Studio.SceneId==1)
+    {
+        for (int32 I=0; I<Studio.WallFinishes.Num(); ++I)
+            Button(Choices,Studio.WallFinishes[I].Label,Studio.WallFinish==I,[this,I]{
+                Studio.WallFinish=I; Studio.ApplyHomeFinishes(); Illuminate(); DrawInterface();
+            },Studio.WallFinishes[I].Tint);
+        Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(10)];
+        for (int32 I=0; I<Studio.FloorFinishes.Num(); ++I)
+            Button(Choices,Studio.FloorFinishes[I].Label,Studio.FloorFinish==I,[this,I]{
+                Studio.FloorFinish=I; Studio.ApplyHomeFinishes(); Illuminate(); DrawInterface();
+            },Studio.FloorFinishes[I].Tint);
+    }
+    if (Panel==10)
+    {
+        Button(Choices,TEXT("חשמל"),Studio.bElectrical,[this]{Studio.bElectrical=!Studio.bElectrical;Studio.SetOverlayVisible();DrawInterface();});
+        Button(Choices,TEXT("מים"),Studio.bWater,[this]{Studio.bWater=!Studio.bWater;Studio.SetOverlayVisible();DrawInterface();});
+        Button(Choices,TEXT("תאורה"),Studio.bLighting,[this]{Studio.bLighting=!Studio.bLighting;Studio.SetOverlayVisible();DrawInterface();});
+        Button(Choices,TEXT("קבלן"),Studio.bMep,[this]{Studio.bMep=!Studio.bMep;Studio.SetOverlayVisible();DrawInterface();});
+        Button(Choices,TEXT("דוח"),bShowReport,[this]{bShowReport=!bShowReport;DrawInterface();});
+        Button(Choices,TEXT("צילום"),false,[this]{ShowMessage(TEXT("הצילום נשמר: ")+Studio.CapturePhoto());});
+        Button(Choices,TEXT("שמור גרסה"),false,[this]{
+            const FString Title=FString::Printf(TEXT("גרסה %d"),Studio.PersonalVariants.Num()+1);
+            ShowMessage(Studio.SavePersonalVariant(Title)?TEXT("הגרסה נשמרה"):TEXT("לא ניתן לשמור"));
+            DrawInterface();
+        });
+        for (int32 I=0; I<Studio.PersonalVariants.Num(); ++I)
+        {
+            Button(Choices,Studio.PersonalVariants[I].Title,false,[this,I]{
+                if (Studio.LoadPersonalVariant(I)) { Illuminate(); ShowMessage(TEXT("הגרסה נטענה")); }
+                DrawInterface();
+            });
+        }
     }
     if (Panel) Stack->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,8)[Plate(Choices)];
 
@@ -286,6 +473,30 @@ void AStudioPawn::DrawInterface()
         TSharedRef<SVerticalBox> Map=SNew(SVerticalBox);
         Map->AddSlot().AutoHeight().Padding(0,0,0,6)
             [Label(FString::Printf(TEXT("%s  •  %d בניינים במתחם"),*Floor.Label,Studio.District.Num()),Gold,15)];
+        TArray<TArray<FVector2D>> UnitPolys, DoorPolys;
+        TArray<FLinearColor> UnitColors;
+        for (const FStudioUnit& Unit : Floor.Units)
+        {
+            UnitPolys.Add(Unit.Polygon.Num()>=3 ? Unit.Polygon : TArray<FVector2D>{
+                FVector2D(Unit.Bounds.X,Unit.Bounds.Y), FVector2D(Unit.Bounds.Z,Unit.Bounds.Y),
+                FVector2D(Unit.Bounds.Z,Unit.Bounds.W), FVector2D(Unit.Bounds.X,Unit.Bounds.W)});
+            UnitColors.Add(Studio.ActiveUnit==Unit.Number ? FLinearColor(.2f,.75f,.62f,1.f) : FLinearColor(.35f,.55f,.5f,.75f));
+        }
+        for (const FStudioMapDoor& Door : Floor.Map.Doors)
+        {
+            const int32* Slot = Studio.ActionIds.Find(TEXT("door:")+Door.Id);
+            const bool bOpen = Slot && Studio.Actions.IsValidIndex(*Slot) ? Studio.Actions[*Slot].bOpen : Door.bDefaultOpen;
+            DoorPolys.Add(bOpen ? Door.Open : Door.Closed);
+        }
+        Map->AddSlot().AutoHeight().Padding(0,0,0,8)
+            [SNew(SBox).WidthOverride(280.f).HeightOverride(248.f)
+                [SNew(StudioUI::SStudioFloorMap)
+                    .Walls(Floor.Map.Walls)
+                    .Units(UnitPolys)
+                    .UnitColors(UnitColors)
+                    .Doors(DoorPolys)
+                    .Pose(FVector2D(Destination.X,Destination.Y))
+                    .Look(FVector2D(Aim.Vector().X,Aim.Vector().Y))]];
         TSharedRef<SHorizontalBox> Units=SNew(SHorizontalBox);
         int32 Shown=0;
         for (const FStudioUnit& Unit : Floor.Units)
@@ -297,8 +508,19 @@ void AStudioPawn::DrawInterface()
         }
         Map->AddSlot().AutoHeight()[Units];
         Map->AddSlot().AutoHeight().Padding(0,8,0,0)
-            [Label(TEXT("מיקום נוכחי נשמר בסיור. בחרו דירה מהרשימה."),Pearl,13)];
+            [Label(TEXT("הנקודה מסמנת את המיקום. דלתות זהב פתוחות או סגורות."),Pearl,13)];
         Screen->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(18,0,0,0)[Plate(Map)];
+    }
+
+    if (bShowReport)
+    {
+        Screen->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,0,18,0)
+            [Plate(SNew(SBox).WidthOverride(320.f)
+                [SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Pearl)
+                    .Font(StudioUI::UiFont(FName("Regular"),14))
+                    .TextShapingMethod(ETextShapingMethod::FullShaping)
+                    .FlowDirectionPreference(EFlowDirectionPreference::Culture)
+                    .Text(FText::FromString(Studio.PlanningReport()))])];
     }
 
     TSharedRef<SHorizontalBox> Tools=SNew(SHorizontalBox);
@@ -312,11 +534,17 @@ void AStudioPawn::DrawInterface()
     Tab(TEXT("מבטים"),1);
     if (Studio.SceneId==2) Tab(TEXT("סיור"),6);
     if (Studio.SceneId==0) Tab(TEXT("חומרים"),2);
+    if (Studio.SceneId==1) Tab(TEXT("גימורים"),9);
+    if (Studio.SceneId!=2) Tab(TEXT("שירות"),10);
     Tab(TEXT("תאורה"),3);
     if (!Studio.Actions.IsEmpty())
     {
-        Tab(TEXT("פתיחה"),4);
-        Button(Tools,TEXT("סגירת הכול"),false,[this]{Studio.CloseAll();ShowMessage(TEXT("סוגרים את כל החלקים"));DrawInterface();});
+        Tab(Studio.SceneId==2?TEXT("דלתות"):TEXT("פתיחה"),4);
+        Button(Tools,Studio.SceneId==2?TEXT("דלתות פתוחות"):TEXT("סגירת הכול"),false,[this]{
+            if (Studio.SceneId==2) { Studio.OpenDefaultDoors(); ShowMessage(TEXT("הדלתות נפתחות")); }
+            else { Studio.CloseAll(); ShowMessage(TEXT("סוגרים את כל החלקים")); }
+            DrawInterface();
+        });
     }
     if (Studio.SceneId==2 && !Studio.FurnitureCatalog.IsEmpty()) Tab(TEXT("ריהוט"),8);
     Tab(TEXT("גרפיקה"),5);

@@ -97,7 +97,8 @@ void AStudioPawn::ChooseScene(int32 Id)
     if (bReady)
     {
         Panel = 0; ActionPage = 0; SelectedFurniture = INDEX_NONE; NearbyLiftId.Empty();
-        bPressed[0] = bPressed[1] = bMouse = false; bShowMap = false;
+        bPressed[0] = bPressed[1] = bMouse = false; bShowMap = false; bShowReport = false;
+        bFurnitureDrag = false;
         Studio.bFurnitureEdit = false;
         TakeView(0,true);
         Illuminate();
@@ -164,11 +165,24 @@ void AStudioPawn::RideElevator(int32 Floor)
 void AStudioPawn::Illuminate()
 {
     const bool bNight = Lighting==2, bSunset = Lighting==1;
-    Sun->SetRelativeRotation(FRotator(bNight ? -36 : bSunset ? -16 : -49, bSunset ? 138 : 153,0));
-    Sun->SetIntensity(bNight ? .11f : bSunset ? 5.1f : 4.2f);
+    const bool bSolar = Studio.SceneId!=2 && Lighting==0;
+    if (bSolar)
+    {
+        FRotator AimSun;
+        float Intensity=4.2f, SkyLight=1.42f;
+        Studio.SolarAim(AimSun, Intensity, SkyLight);
+        Sun->SetRelativeRotation(AimSun);
+        Sun->SetIntensity(Intensity);
+        Sky->SetIntensity(SkyLight);
+    }
+    else
+    {
+        Sun->SetRelativeRotation(FRotator(bNight ? -36 : bSunset ? -16 : -49, bSunset ? 138 : 153,0));
+        Sun->SetIntensity(bNight ? .11f : bSunset ? 5.1f : 4.2f);
+        Sky->SetIntensity(bNight ? .31f : bSunset ? .86f : 1.42f);
+    }
     Sun->SetLightColor(bNight ? FLinearColor(.28,.39,.67) : bSunset ?
         FLinearColor(1,.59,.32) : FLinearColor(1,.94,.85));
-    Sky->SetIntensity(bNight ? .31f : bSunset ? .86f : 1.42f);
     Sky->SetLightColor(bNight ? FLinearColor(.62,.72,1) : bSunset ?
         FLinearColor(1,.83,.7) : FLinearColor(1,.98,.94));
     SkyFinish->SetVectorParameterValue(TEXT("Horizon"),bNight ? FLinearColor(.022,.041,.083) :
