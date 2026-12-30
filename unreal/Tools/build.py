@@ -144,8 +144,13 @@ def verify_hebrew_fonts():
         data = path.read_bytes()
         require(data[:4] in (b"\x00\x01\x00\x00", b"OTTO") and b"cmap" in data,
                 face + " is not a TrueType/OpenType font")
-        require(b"Noto Sans Hebrew" in data or b"NotoSansHebrew" in data,
-                face + " does not identify as Noto Sans Hebrew")
+        # Font 'name' records store the family as UTF-16BE.
+        labeled = (
+            b"Noto Sans Hebrew" in data or b"NotoSansHebrew" in data or
+            "Noto Sans Hebrew".encode("utf-16-be") in data or
+            "NotoSansHebrew".encode("utf-16-be") in data
+        )
+        require(labeled, face + " does not identify as Noto Sans Hebrew")
     require((fonts / "OFL.txt").is_file(), "Missing SIL Open Font License for Noto Sans Hebrew")
     print("Hebrew UI fonts: Noto Sans Hebrew Regular/Bold staged under Content/Fonts")
 
