@@ -71,6 +71,30 @@ def check_walk(manifest, actions):
             require(dx*dx + dy*dy >= radius*radius, "Camera collides at " + view["name"])
 
 
+def verify_tall_run(manifest, raw_mesh):
+    """Check cooked-input vertices in Unreal centimetres, including both hinge poses."""
+    run = manifest["tallRun"]
+    require(run["ceiling"] == manifest["room"]["height"] == run["top"] + run["closure"] and
+            run["split"] == run["top"] - run["upperHeight"] == run["clearHeight"] + run["trim"] and
+            run["plinth"] + run["body"] == run["top"], "Inconsistent ceiling closure")
+    needs = {a["id"]: a["needs"] for a in manifest["actions"]}
+    for i in range(run["pantryDrawers"]):
+        require(needs.get(f"pantry:internal-{i}") == ["pantry:lower-door"], "Pantry interlock missing")
+    for key, role in (("fridge:upper-door-left", "upper"), ("fridge:upper-door-right", "upper"),
+                      ("pantry:upper-door", "base"), ("pantry:lower-door", "base")):
+        matches = [part for part in manifest["sections"] if part["action"] == key and part["role"] == role]
+        require(len(matches) == 1, "Missing or duplicate cabinet front " + key)
+        part = matches[0]
+        raw_mesh.seek(part["offset"])
+        zs = [z for z, in struct.iter_unpack("<8xf36x", raw_mesh.read(48 * part["vertices"]))]
+        lower = key == "pantry:lower-door"
+        lo, hi = (run["plinth"], run["split"]) if lower else (run["split"], run["top"])
+        for pose in (part["from"], part["to"]):
+            require(abs(pose[3])+abs(pose[4]) < 1e-6, "Expected vertical hinge for " + key)
+            ends = [round(10 * (pose[2] + pose[9] * z)) for z in (min(zs), max(zs))]
+            require(ends == [lo + 2, hi - 2], "Misaligned tall-unit front " + key)
+
+
 def verify_assets():
     info = json.loads(UPROJECT.read_text(encoding="utf-8"))
     require(info["EngineAssociation"] == "5.9", "Project is not targeting Unreal Engine 5.9")
@@ -125,6 +149,8 @@ def verify_assets():
                         "Invalid triangle index")
                 at += count * 48 + indices * 4
             require(stream.read(1) == b"", "Trailing mesh bytes")
+            if scene == "kitchen":
+                verify_tall_run(manifest, stream)
         require(animated == actions, "Missing animation in " + scene + ": " + str(actions ^ animated))
         print(f"{scene}: {len(manifest['sections'])} sections, {len(actions)} actions, {at:,} bytes")
 
