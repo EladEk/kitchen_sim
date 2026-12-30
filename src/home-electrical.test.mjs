@@ -53,7 +53,7 @@ test('electrical markers are inspectable and toggle in place while physical inli
    assert(!new THREE.Box3().setFromObject(p).isEmpty());
   }
  }finally{scene.dispose();}
- const hidden=createHomeScene(normalizeHomeSettings({showElectrical:false}));try{assert(E.points.every(p=>hidden.gardenGroups.get(p.id)?.userData.hasFixture&&hidden.gardenGroups.get(p.id).visible));assert(hidden.doorGroups.has('service-exit'));}finally{hidden.dispose();}
+ const hidden=createHomeScene(normalizeHomeSettings({showElectrical:false}));try{assert(E.points.every(p=>hidden.gardenGroups.get(p.id)?.userData.hasFixture&&hidden.gardenGroups.get(p.id).visible===(p.id!=='electrical-K09')));assert(hidden.doorGroups.has('service-exit'));}finally{hidden.dispose();}
  const filtered=createHomeScene(normalizeHomeSettings({electricalInferred:false}));try{assert(E.points.every(p=>filtered.gardenGroups.has(p.id)===!p.roomInferred));}finally{filtered.dispose();}
  assert(collisionBoxes().every(b=>!b.electricalId),'annotation layer adds no new walking obstacle');
 });

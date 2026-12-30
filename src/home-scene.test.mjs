@@ -9,7 +9,7 @@ test('overview and walking scenes build finite geometry and every independent co
   const settings=normalizeHomeSettings({openDoors:DOORS.map(d=>d.id),openParts:ALL_HOME_PARTS.map(p=>p.id),light:mode==='walk'?'evening':'day'}),scene=createHomeScene(settings,{mode});
   scene.group.updateMatrixWorld(true);let meshes=0,ceilings=0;
   scene.group.traverse(o=>{if(o.userData.part==='illustrative-ceiling')ceilings++;if(!o.isMesh)return;meshes++;const positions=o.geometry.attributes.position;for(let i=0;i<positions.count;i++)assert(Number.isFinite(positions.getX(i)+positions.getY(i)+positions.getZ(i)));const bounds=new THREE.Box3().setFromObject(o);assert(Number.isFinite(bounds.min.length()+bounds.max.length()));});
-  assert(meshes>500);assert.equal(ceilings,mode==='walk'?1:0);assert.equal(scene.wallHeight,mode==='walk'?HOUSE.height:.86);
+  assert(meshes>500);assert.equal(ceilings,mode==='walk'?2:0);assert.equal(scene.wallHeight,mode==='walk'?HOUSE.height:.86);
   const ids=new Set(scene.picks.map(m=>m.userData.partId||m.userData.doorId));for(const d of DOORS)assert(ids.has(d.id));for(const part of ALL_HOME_PARTS)assert(ids.has(part.id));
   assert.equal(scene.roomGroups.size,ROOMS.filter(r=>r.kind!=='garden').length);
   scene.dispose();
