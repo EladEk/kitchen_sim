@@ -1,3 +1,25 @@
+# Kitchen Sim • Refrigerator wall and pantry • 2026-12-30
+
+## Released source
+
+- [9f711d0a4](https://github.com/EladEk/kitchen_sim/commit/9f711d0a4c0c69b502d3d43c7e5ae9578fc90e02) on `feature/android-studio-r182` and local archive source `79f95298e320458a659e88eb741e18830370865f` share tree `834ed3b4af0fde8351b4598bf0a5e5ab9d90d6c1`. Main and live deployments are unchanged.
+- The revised kitchen has a 278 cm ceiling, 12 cm plinth, 262 cm cabinet body and 4 cm fixed closure. The 82 cm upper units align at 192 cm. The 1.9 cm underside trim leaves a 102 × 190.1 cm clear refrigerator opening. The appliance and other rooms retain their original heights.
+- Four internal pantry drawers open individually behind the 90° lower door. The spacing of drawers and shelves is illustrative. The walk scene, elevations, kitchen ceiling fixtures and Unreal export use the revised dimensions. The camera frames the whole cabinet run in landscape. Revision 2 invalidates the previous scene export.
+- `HomeStudio-UE5.9-Android-278-Clean.zip` was prepared with `scripts/export-clean-source.mjs` and `--unreal`. SHA-256 `a66035ac2ac4fba2f089b720debdddc7664e14a1e59b353400be44ac84e112ef`.
+
+## Verification
+
+- Saved the source before testing. All 196 repository tests passed. Checked both elevation orientations in Hebrew and English with electrical markers on and off. Checked camera framing mathematically at 16:9, 20:9 and 22:9. Inspected an external Blender render of the exported kitchen.
+- Checked kitchen door vertices in the open and closed poses, interlocks and data for 58 kitchen actions and 64 apartment actions. The kitchen contains 315,722 triangles, the apartment 606,452 and the building 662,876.
+- After extraction, ZIP integrity, private file exclusions, byte comparisons of source and rendering assets, `Build-Android.sh --verify`, four Python launcher tests, all 105 Clean tests, and the public, personal and server web builds passed. The web build emitted non-blocking warnings about bundle sizes and Three.js render-target uniforms.
+- A separate copy of the extracted source with both generated directories removed passed `python3 unreal/Tools/build.py --refresh --verify`. The regenerated StudioData and SourceArt directories matched the distributed files byte for byte.
+
+## Remaining work
+
+- Unreal Engine 5.9 is unavailable on this host. C++ compilation, the editor material pass, cooking, APK packaging and Android device testing remain unverified. Run the project launcher on a workstation with the engine and Android tools. Verify camera framing, drawer motion, lighting and frame times on hardware.
+
+---
+
 # Kitchen Sim for Android • Unreal Engine 5.9 • 2026-12-29
 
 ## Source checkpoint
