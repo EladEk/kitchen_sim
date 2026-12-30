@@ -1,3 +1,23 @@
+# Kitchen Sim • First Unreal Engine 5.9 Android build • 2026-12-30
+
+## Released source
+
+- `ebf9ae78f5d4fd4f0ef4136c079b6fdf3f9594d8` on `cursor/unreal-apk-build-fixes-ee21`, based on main `bf371589859f0ae0726629efa0907ee004d2ec18`.
+- `unreal/Tools/build.py` now runs the material commandlet with `-AllowCommandletRendering`. With `-nullrhi` UE 5.9 refused to compile `M_plain` because the editor had no renderer.
+
+## Verification
+
+- Committed the fix before testing. Built on Windows with the Epic launcher install of UE 5.9.0 (changelist 61469031) with Android support, Android SDK 36, Build Tools 36.0.0, NDK 27.2.12479018, CMake 3.22.1 and JDK 21. `Build-Android.bat` compiled KitchenSimEditor, generated the materials, passed Turnkey, cooked ASTC and packaged the APK.
+- `unreal/Artifacts/Android/KitchenSim-arm64.apk`: 226,785,807 bytes, SHA-256 `c3c677c395a1d379fdcab1d4d1670629ca1e66387cdb5b6a315653ecdf069fb3`. `aapt2`: package `com.eladek.kitchensim`, versionCode 182, versionName 1.0.0, min SDK 29, target SDK 36, arm64-v8a only. `apksigner verify` passed with the v2 scheme and the default debug key.
+- The cooked data is inside the APK as `assets/main.obb.png`, so no separate OBB is needed. Its pak holds the seven `StudioData` files. Not yet installed or run on a phone.
+- Passed the four launcher tests, `build.py --verify` and all 155 tests in `npm test`.
+
+## Outstanding checks
+
+- Device checks from the Unreal README: frame time, memory, resume from background, Hebrew text direction and touch controls.
+- The editor logged shader compiler diagnostics for engine debug materials that reference Niagara; cooking still completed.
+
+---
 # Kitchen Sim • Production layout and finished counter levels • 2026-12-30
 
 ## Released source
