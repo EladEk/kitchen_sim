@@ -9,12 +9,18 @@
 
 ## Verification
 
-- Source committed before checks. Assets and tests follow in the next update.
+- Committed source before checks (`a00cc49`). Regenerated StudioData (`geometry 1 • revision 8`).
+- `node --test scripts/unreal/tour.test.mjs` — 5/5, including stair rects, duplex flights, yard defaults, three cameras and kitchen sheets.
+- `python3 unreal/Tools/build.py --verify` — 8 buildings, **44 unit slots**, 58 furniture kinds, 156 studio overlays, yard/camera/sheet metadata, shed/pergola/fence home tags, 391 door actions.
+- `python3 unreal/Tools/test_build.py` — four launcher tests.
+- `npm test` — 199/199. Web app source untouched.
+- No UE 5.9 Windows worker connected; APK not packaged.
 
 ## Remaining work
 
-- Run tour tests, `build.py --verify`, `test_build.py`, `npm test`, Clean zip.
-- UE 5.9 Windows package if a worker is connected.
+- Clean package export after this progress note is committed.
+- UE 5.9 Windows package for APK 1.0.4 (186) and GitHub prerelease when a worker is available.
+- On-device: Mali mid-range frame time after yard/camera meshes.
 
 ---
 # Kitchen Sim • Unreal parity follow-up (doors / map / studio) • 2026-12-30
