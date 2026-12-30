@@ -2,7 +2,7 @@
 
 ## Released source
 
-- Branch `cursor/unreal-parity-followup-b27a` stacked on PR #31 (`cursor/unreal-full-parity-b27a`).
+- Branch `cursor/unreal-parity-followup-b27a`, rebased onto `main` after PR #31 merged.
 - Web floor plans for building 4102 have **44 floor slots** and **43 unique apartment numbers**. Duplex 32 occupies floors 5 and 6; floor 6 `uniqueUnitCount` is 5 because the directory counts the duplex once. Unreal now exports all 44 slots, including `unit:32:6`.
 - Asset pipeline revision **7**: interactive district doors, vector floor maps, `studio.json` rooms/finishes/MEP overlays/solar defaults.
 - Native UI: door open/close in the walk, painted tour map with pose, furniture move/resize/snap/clearance/undo/named layouts/import-export, home finishes, kitchen/home service overlays, sun by date and time, personal variants, planning report, photo capture. Version **1.0.3 / 185**.
@@ -16,7 +16,8 @@
 - `python3 unreal/Tools/build.py --verify` — 8 buildings, **44 unit slots**, 58 furniture kinds, 156 studio overlays, 391 door actions, tour map walls on every floor.
 - `python3 unreal/Tools/test_build.py` — four launcher tests.
 - `npm test` — 199/199.
-- Clean package: pending export after this progress commit.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-185-Clean.zip` (83,635,665 bytes, SHA-256 `b7ef6bb00686e137679fe4bd2a1c469341bc68b323f0a0e969a882c292706a91`) includes revision-7 StudioData, `furniture-catalog.json`, `studio.json`, and `unreal/PARITY.md`.
+- PR #31 merged to `main` as `453ee64`. This follow-up is rebased onto `main`.
 - No UE 5.9 Windows worker connected; APK not packaged.
 
 ## Remaining work
