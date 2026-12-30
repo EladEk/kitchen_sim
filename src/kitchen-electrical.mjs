@@ -1,3 +1,4 @@
+import {ROOM} from './model.mjs';
 import {ELECTRICAL_LAYOUT,WATER_LAYOUT,KITCHEN_ANCHOR} from './home-model.mjs';
 import {localKitchenWater} from './home-water.mjs';
 import {electricalPlanMarkers,ELECTRICAL_REFERENCES} from './home-electrical.mjs';
@@ -15,7 +16,7 @@ export const KITCHEN_SERVICE_POINTS=[...KITCHEN_ELECTRICAL_POINTS,...KITCHEN_WAT
 export const KITCHEN_ELECTRICAL_PHOTOS=ELECTRICAL_REFERENCES.filter(r=>KITCHEN_SERVICE_POINTS.some(p=>p.evidence.some(e=>e.page===r.page)));
 export const kitchenElectricalPoint=id=>KITCHEN_SERVICE_POINTS.find(p=>p.id===id);
 export const kitchenElectricalMarkers=()=>electricalPlanMarkers(KITCHEN_ELECTRICAL_POINTS);
-export const kitchenElectricalElevation=wall=>KITCHEN_ELECTRICAL_POINTS.filter(p=>p.wall===wall).map(p=>({point:p,x:wall==='long'?p.position[0]*1000:3300-p.position[2]*1000,y:2600-p.height*1000}));
+export const kitchenElectricalElevation=wall=>KITCHEN_ELECTRICAL_POINTS.filter(p=>p.wall===wall).map(p=>({point:p,x:wall==='long'?p.position[0]*1000:ROOM.short-p.position[2]*1000,y:ROOM.height-p.height*1000}));
 
 // Keep the selected ID, wall and real-photo evidence together. A photo cannot
 // claim to show a point for which it has no source rectangle.

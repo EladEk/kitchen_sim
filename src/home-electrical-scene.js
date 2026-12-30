@@ -10,7 +10,7 @@ export function buildElectricalPoints({group,box,cylinder,mat,resources,settings
   const p=new THREE.Group();p.position.set(...e.position);p.rotation.y=Math.atan2(e.normal[0],e.normal[1]);
   const [x,y,z]=e.position,n=e.normal;
   const from=e.inspectionOffset?[x+e.inspectionOffset[0],y+e.inspectionOffset[1],z+e.inspectionOffset[2]]:[x+n[0]*1.15,Math.max(1.1,y+.25),z+n[1]*1.15];
-  p.visible=e.water?settings.showElectrical!==false&&settings.showWater!==false:Boolean(settings.showElectrical)||fixtures;p.userData={hasFixture:Boolean(fixtures),servicePoint:e,serviceLayer:e.water?'water':'electrical',buildingId:e.id,electricalId:e.id,dimensionsInferred:true,inspectionView:{from,target:[x,y,z]}};
+  p.visible=e.water?settings.showElectrical!==false&&settings.showWater!==false:Boolean(settings.showElectrical)||(fixtures&&!e.relocation);p.userData={hasFixture:Boolean(fixtures),servicePoint:e,serviceLayer:e.water?'water':'electrical',buildingId:e.id,electricalId:e.id,dimensionsInferred:true,inspectionView:{from,target:[x,y,z]}};
   group.add(p);groups.set(e.id,p);const data={action:'building',buildingId:e.id,electricalId:e.id,part:'electrical-marker'},style=ELECTRICAL_KINDS[e.kind];
   const coded=mat(fixtures?'#f7f7f3':style.color,{roughness:fixtures?.34:.46,emissive:fixtures?'#000000':style.color,opacity:settings.showElectrical!==false?.96:.34,emissiveIntensity:settings.showElectrical!==false?.24:.05});
   const plate=box(0,0,0,e.width,e.boxHeight,e.depth,coded,p,{...data,part:'electrical-faceplate'});plate.userData.electricalMarkerMat=true;

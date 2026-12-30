@@ -19,10 +19,10 @@ test('both closed daylight and open evening scenes build finite metric geometry'
   assert.ok(meshes>0);assert.ok(scene.picks.some(p=>p.userData.id==='sink'));assert.ok(scene.picks.some(p=>p.userData.id==='oven'));scene.dispose();
  }
 });
-test('island drawers face the work aisle and upper fronts stay at 320 mm depth',()=>{
+test('island drawers face the work aisle and 350 mm upper cabinets have a separate 20 mm front zone',()=>{
  const scene=createKitchen(DEFAULTS);scene.group.updateMatrixWorld(true);
- const drawer=scene.picks.find(p=>p.userData.id==='island-1'&&p.userData.part==='drawer-front');assert.ok(drawer);const world=drawer.getWorldPosition(new THREE.Vector3());assert.ok(world.z<1.61,`Island drawer should face aisle, z=${world.z}`);
- const upper=scene.picks.find(p=>p.userData.id==='upper-0'&&p.userData.part==='hinged-front');const up=upper.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(up.z-.33)<.001);scene.dispose();
+ const drawer=scene.picks.find(p=>p.userData.id==='island-1'&&p.userData.part==='drawer-front');assert.ok(drawer);const world=drawer.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(world.z-1.73)<.001,`Island drawer should face aisle, z=${world.z}`);
+ const upper=scene.picks.find(p=>p.userData.id==='upper-0'&&p.userData.part==='hinged-front');const up=upper.getWorldPosition(new THREE.Vector3());assert.ok(Math.abs(up.z-.36)<.001);scene.dispose();
 });
 
 test('individual cabinet opening is independent and exposes the specified contents',()=>{
@@ -62,12 +62,12 @@ test('Siemens cooktop has an 812 × 520 × 51 mm envelope with a real opening in
  const glassSize=boundsOf(glass).getSize(new THREE.Vector3()),envelope=boundsOf([...glass,...body]).getSize(new THREE.Vector3());
  assert.equal(mm(glassSize.x),812);assert.equal(mm(glassSize.z),520);assert.equal(mm(envelope.y),51);
  const worktop=findParts(scene.group,'worktop')[0];assert.ok(worktop);
- const ray=new THREE.Raycaster(new THREE.Vector3(3.88,2,.31),new THREE.Vector3(0,-1,0));
+ const ray=new THREE.Raycaster(new THREE.Vector3(3.581,2,.31),new THREE.Vector3(0,-1,0));
  assert.equal(ray.intersectObject(worktop).length,0,'Stone must not fill the cooktop cutout');
- ray.ray.origin.x=3.4;assert.ok(ray.intersectObject(worktop).length>0,'Stone must remain outside the cutout');
+ ray.ray.origin.x=3.06;assert.ok(ray.intersectObject(worktop).length>0,'Stone must remain outside the cutout');
  scene.dispose();
 });
-test('hood motor fits inside the cabinet, its duct clears the shelf and its inherited offset is retained',()=>{
+test('hood motor fits inside the cabinet, its duct clears the shelf and its centreline matches the cooktop',()=>{
  const scene=createKitchen(DEFAULTS);scene.group.updateMatrixWorld(true);
  const parent=scene.moduleGroups.get(HOOD.cabinetId),motor=findParts(parent,'hood-motor'),base=findParts(parent,'hood-base'),duct=findParts(parent,'hood-duct');
  assert.equal(motor.length,1);assert.equal(base.length,1);assert.equal(duct.length,1);
@@ -75,8 +75,8 @@ test('hood motor fits inside the cabinet, its duct clears the shelf and its inhe
  assert.equal(mm(f.getSize(new THREE.Vector3()).x),894);assert.equal(mm(f.getSize(new THREE.Vector3()).z),310);
  const sides=findParts(parent,'carcass-side').map(o=>new THREE.Box3().setFromObject(o));
  assert.ok(m.min.x>=sides[0].max.x-.00001);assert.ok(m.max.x<=sides[1].min.x+.00001);
- assert.equal(Math.round((f.getCenter(new THREE.Vector3()).x-3.88)*1000),40);
- assert.equal(fit.centerOffset,40);assert.equal(findParts(parent,'hood-led').length,2);
+ assert.equal(Math.round((f.getCenter(new THREE.Vector3()).x-3.581)*1000),0);
+ assert.equal(fit.centerOffset,0);assert.equal(findParts(parent,'hood-led').length,2);
  assert.ok(Math.abs(d.getSize(new THREE.Vector3()).x-.15)<.00001);
  for(const shelf of [...findParts(parent,'hood-shelf'),...findParts(parent,'hood-top-panel')]){
   const c=d.getCenter(new THREE.Vector3()),ray=new THREE.Raycaster(new THREE.Vector3(c.x,3,c.z),new THREE.Vector3(0,-1,0));
@@ -113,7 +113,7 @@ test('BOXIN LX 90 matches the manufacturer envelope and central motor instead of
  assert.equal(mm(base.max.y-base.min.y),60);
  assert.equal(findParts(hood,'hood-filter').length,2);assert.equal(findParts(hood,'hood-led').length,2);assert.equal(findParts(hood,'hood-led-bezel').length,2);assert.equal(findParts(hood,'hood-filter-latch').length,2);
  assert.ok(findParts(hood,'hood-front-visor').length);assert.ok(findParts(hood,'hood-maker-badge').length);
- // The product origin is 10 mm from the wall in a 320 mm cabinet.
- assert.equal(mm(product.min.z),10);assert.equal(mm(outlet.getCenter(new THREE.Vector3()).z),112.7);
+ // The product origin is 40 mm from the wall in a 350 mm cabinet.
+ assert.equal(mm(product.min.z),40);assert.equal(mm(outlet.getCenter(new THREE.Vector3()).z),142.7);
  scene.dispose();
 });

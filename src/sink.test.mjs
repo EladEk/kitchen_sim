@@ -22,15 +22,15 @@ test('Vegas 70 replaces the stainless block with a hollow Casablanca composite s
  }finally{resources.forEach(r=>r.dispose());}
 });
 
-test('both kitchen scenes use the same Vegas bowl and real worktop openings without moving the sink cabinet or water supplies',()=>{
+test('both kitchen scenes use the same Vegas bowl and real worktop openings centred on the updated 88 cm sink cabinet',()=>{
  const detailed=createKitchen(DEFAULTS),home=createHomeScene(normalizeHomeSettings());
  try{
   const models=[];for(const scene of [detailed,home]){let sink;scene.group.traverse(o=>{if(o.isGroup&&o.userData.model===S.model&&o.userData.dimensions)sink=o;});assert(sink);models.push(sink);}
-  near(models[0].position.x,.35);near(models[0].position.y,.912);near(models[0].position.z,.315);near(models[1].position.x,1.91);
+  near(models[0].position.x,.44);near(models[0].position.y,.902);near(models[0].position.z,.315);near(models[1].position.x,2.089);
   const getPart=(group,name)=>{let result;group.traverse(o=>{if(o.userData.part===name)result=o;});return result;};assert.deepEqual(getPart(models[0],'sink-bowl-wall').geometry.attributes.position.array,getPart(models[1],'sink-bowl-wall').geometry.attributes.position.array);
   let worktop,proxy;detailed.group.traverse(o=>{if(o.userData.part==='worktop')worktop=o;});home.group.traverse(o=>{if(o.userData.part==='home-sink-worktop')proxy=o;});detailed.group.updateMatrixWorld(true);home.group.updateMatrixWorld(true);
-  const down=new THREE.Vector3(0,-1,0);assert.equal(new THREE.Raycaster(new THREE.Vector3(1.91,1.5,.315),down).intersectObject(worktop).length,0);assert.equal(new THREE.Raycaster(new THREE.Vector3(KITCHEN_ANCHOR[0]-1.91,1.5,KITCHEN_ANCHOR[1]-.315),down).intersectObject(proxy).length,0);
+  const down=new THREE.Vector3(0,-1,0);assert.equal(new THREE.Raycaster(new THREE.Vector3(2.089,1.5,.315),down).intersectObject(worktop).length,0);assert.equal(new THREE.Raycaster(new THREE.Vector3(KITCHEN_ANCHOR[0]-2.089,1.5,KITCHEN_ANCHOR[1]-.315),down).intersectObject(proxy).length,0);
   assert(detailed.picks.some(o=>o.userData.productId==='kitchen-sink'));assert(home.picks.some(o=>o.userData.productId==='kitchen-sink'&&o.userData.action==='kitchen'));
-  const drain=getPart(detailed.moduleGroups.get('sink'),'sink-trap');near(drain.geometry.parameters.path.points[0].z,S.drainZ/1000);near(drain.geometry.parameters.path.points[0].y,.687);
+  const drain=getPart(detailed.moduleGroups.get('sink'),'sink-trap');near(drain.geometry.parameters.path.points[0].z,S.drainZ/1000);near(drain.geometry.parameters.path.points[0].y,.677);
  }finally{detailed.dispose();home.dispose();}
 });

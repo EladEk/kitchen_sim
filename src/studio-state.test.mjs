@@ -32,7 +32,7 @@ test('close all persists both simulators while preserving unsaved active choices
 test('kitchen close all also clears home doors and survives absent or damaged old saves',()=>{
  const storage=memory();storage.setItem(HOME_STORAGE,'bad JSON');storage.setItem(KITCHEN_STORAGE,'null');
  const kitchen=snapshot({...DEFAULTS,lang:'he',openParts:['sink:door-left']}),next=closeAllStudioOpenings(storage,{kitchen});
- assert.deepEqual(next.home.openDoors,[]);assert.deepEqual(next.home.openParts,[]);assert.deepEqual(next.home.closedShutters,SHUTTER_IDS);assert.equal(next.kitchen.settings.lang,'he');assert.equal(next.kitchen.modelRevision,7);assert.deepEqual(next.kitchen.settings.openParts,[]);
+ assert.deepEqual(next.home.openDoors,[]);assert.deepEqual(next.home.openParts,[]);assert.deepEqual(next.home.closedShutters,SHUTTER_IDS);assert.equal(next.kitchen.settings.lang,'he');assert.equal(next.kitchen.modelRevision,8);assert.deepEqual(next.kitchen.settings.openParts,[]);
 });
 
 test('closing every door from a doorway leaves the walking camera at a nearby clear point',()=>{

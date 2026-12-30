@@ -271,8 +271,14 @@ test('ModelView hot-loop projections reuse cached anchors and the setup-scoped s
 test('kitchen worktop and stone island retain 18 percent micro-polish through WebGPU adaptation',()=>{
  const model=createKitchen({...DEFAULTS}),tops=[],cabinets=[];
  try{
-  model.group.traverse(o=>{if(o.userData.part==='worktop')tops.push(o);else if(o.isMesh&&o.userData.id==='island-1')cabinets.push(o);});
-  assert(tops.length>=2);assert(tops.some(o=>o.userData.id==='island-1'));assert(cabinets.length>0);
+  model.group.traverse(o=>{
+   if(['worktop','island-worktop'].includes(o.userData.part))tops.push(o);
+   else if(o.isMesh&&o.userData.id==='island-1')cabinets.push(o);
+  });
+  assert.deepEqual(tops.map(o=>o.userData.part).sort(),['island-worktop','worktop']);
+  assert.equal(tops.find(o=>o.userData.part==='island-worktop').userData.id,'island-1');
+  assert(tops.every(o=>o.material.userData.architecturalRole==='worktop'));
+  assert(cabinets.length>0);
   for(const top of tops){const m=top.material;assert(m.isMeshPhysicalMaterial);assert.equal(m.clearcoat,.18);assert.equal(m.clearcoatRoughness,.25);const node=createFinishNodeMaterial(m);try{assert.equal(node.clearcoat,.18);assert.equal(node.clearcoatRoughness,.25);}finally{if(node!==m)node.dispose();}}
   for(const cabinet of cabinets)assert.notEqual(cabinet.material.userData.architecturalRole,'worktop');
   const root=new T.Group(),material=new T.MeshStandardMaterial({color:'#776655'}),geometry=new T.BoxGeometry(),island=new T.Mesh(geometry,material);material.userData.surfaceKind='porcelain';island.userData.id='island-1';root.add(island);

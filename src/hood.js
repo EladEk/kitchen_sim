@@ -40,10 +40,14 @@ export function createBoxinHood({box,cylinder,part,mat,resources,settings,steel,
  // 90 cm product. Diamond mesh has open alpha holes and a second weave.
  const filterDepth=d-band-edge,divider=10,filterWidth=(w-2*edge-divider)/2;
  add(0,t/2,edge+filterDepth/2,divider,t,filterDepth,stainless);
+ // Offline mesh exporters only consume the PBR parameters and geometry.
+ let texture=null;
+ if(typeof document!=='undefined'){
  const canvas=document.createElement('canvas');canvas.width=canvas.height=64;
  const ctx=canvas.getContext('2d');ctx.clearRect(0,0,64,64);ctx.strokeStyle='#ffffff';ctx.lineWidth=2.2;
  for(let q=-64;q<=128;q+=16){ctx.beginPath();ctx.moveTo(q,0);ctx.lineTo(q+64,64);ctx.moveTo(q,0);ctx.lineTo(q-64,64);ctx.stroke();}
- const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(filterWidth/24,filterDepth/24);texture.anisotropy=4;resources.push(texture);
+ texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.repeat.set(filterWidth/24,filterDepth/24);texture.anisotropy=4;resources.push(texture);
+ }
  const meshMaterial=mat('#bcc3bf',{map:texture,alphaTest:.32,side:THREE.DoubleSide,metalness:.68,roughness:.5});
  for(const [i,cx] of [-1,1].map((sign,i)=>[i,sign*(divider/2+filterWidth/2)])){
   const filter=new THREE.Group();part(filter,'hood-filter');filter.userData.filterIndex=i;root.add(filter);
@@ -95,8 +99,11 @@ export function createBoxinHood({box,cylinder,part,mat,resources,settings,steel,
  for(const x of [-HOOD.motorWidth/2+9,HOOD.motorWidth/2-9])for(const y of [HOOD.bodyHeight+10,HOOD.height-10]){
   const screw=cylinder(x,y,mz+HOOD.motorDepth/2-.8,1.7,1.2,steel,motor);screw.rotation.x=Math.PI/2;part(screw,'hood-cover-screw');
  }
+ let badgeTexture=null;
+ if(typeof document!=='undefined'){
  const badgeCanvas=document.createElement('canvas');badgeCanvas.width=256;badgeCanvas.height=88;const bg=badgeCanvas.getContext('2d');bg.fillStyle='#d7dcda';bg.fillRect(0,0,256,88);bg.fillStyle='#343a36';bg.font='bold 64px Arial';bg.textAlign='center';bg.fillText('elica',128,65);
- const badgeTexture=new THREE.CanvasTexture(badgeCanvas);badgeTexture.colorSpace=THREE.SRGBColorSpace;resources.push(badgeTexture);
+ badgeTexture=new THREE.CanvasTexture(badgeCanvas);badgeTexture.colorSpace=THREE.SRGBColorSpace;resources.push(badgeTexture);
+ }
  const badge=add(0,my-55,mz+HOOD.motorDepth/2-.3,32,11,.6,mat('#ffffff',{map:badgeTexture,roughness:.5,metalness:.2}),motor,'hood-maker-badge');
  badge.userData.brand='elica';
  // Top outlet collar, with a genuine open bore rather than a solid cylinder.

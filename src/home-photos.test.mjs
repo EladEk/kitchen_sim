@@ -15,10 +15,14 @@ test('photo-observed HVAC and ceiling drops stay above doors, cabinets and the w
   for(const e of OBSERVED_ELEMENTS){
    const group=scene.buildingGroups.get(e.id);assert(group,`${e.id} exists`);assert(group.userData.dimensionsInferred);
    assert(scene.picks.some(o=>o.userData.buildingId===e.id),`${e.id} opens its dimensions inspector`);
-   const b=bounds(group);near(b.min.y,e.bottom);assert(b.max.y<=HOUSE.height+.001);assert(b.min.y>HOUSE.eyeHeight+.4);
+   const b=bounds(group);near(b.min.y,e.bottom);assert(b.max.y<=(e.id==='kitchen-hvac'?2.78:HOUSE.height)+.001);assert(b.min.y>HOUSE.eyeHeight+.4);
   }
   const hvac=scene.buildingGroups.get('kitchen-hvac'),b=bounds(hvac),grilles=hvac.children.filter(o=>o.userData.part==='hvac-grille');assert.equal(grilles.length,2);
-  let highestCabinet=0;scene.group.traverse(o=>{if(o.isMesh&&o.userData.action==='kitchen')highestCabinet=Math.max(highestCabinet,bounds(o).max.y);});assert(b.min.y>highestCabinet+.015,'bulkhead clears the actual tall units and upper cabinets');
+  let highestCabinet=0;scene.group.traverse(o=>{if(o.isMesh&&o.userData.action==='kitchen'){
+   const part=bounds(o);
+   if(part.min.x<b.max.x && part.max.x>b.min.x && part.min.z<b.max.z && part.max.z>b.min.z)
+    highestCabinet=Math.max(highestCabinet,part.max.y);
+  }});near(b.min.y,highestCabinet);
   for(const id of ['hall-ceiling','master-ceiling']){
    const e=OBSERVED_ELEMENTS.find(e=>e.id===id),mesh=scene.buildingGroups.get(id).children[0],positions=mesh.geometry.attributes.position,room=ROOMS.find(r=>r.id===e.roomId),v=new THREE.Vector3();
    for(let i=0;i<positions.count;i++){v.fromBufferAttribute(positions,i).applyMatrix4(mesh.matrixWorld);assert(insidePolygon([v.x,v.z],room.polygon)||room.polygon.some(p=>Math.hypot(p[0]-v.x,p[1]-v.z)<.001),'ceiling footprint does not cover another room');}

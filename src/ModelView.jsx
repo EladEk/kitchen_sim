@@ -1,3 +1,4 @@
+import {ROOM,ISLAND,getModule,clearance} from './model.mjs';
 import {createElementProjection} from './frame-projection.mjs';
 import {objectVisible} from './kitchen-visibility.mjs';
 import {updateSceneKinematics} from './scene-state.mjs';
@@ -96,7 +97,10 @@ export const ModelView=forwardRef(function ModelView({settings,onSelect,onPartCl
  useEffect(()=>{const r=runtime.current,p=CAMERAS[cameraPreset];if(!r||!p||settings.inspection||r.renderer.xr.isPresenting)return;r.camera.position.set(...p.pos);r.controls.target.set(...p.target);r.controls.update();},[cameraPreset,cameraRequest,generation]);
  useEffect(()=>{const r=runtime.current;if(!r||!model.current)return;updateSceneKinematics(model.current,settings);r.navigation=createKitchenVrNavigation(model.current);r.photo?.invalidate?.();},[settings.openParts,settings.activePart,structuralKey,generation]);
  useEffect(()=>{applySceneUiVisibility(model.current,{...settings,cleanView:settings.cleanView||vrActive});},[structuralKey,settings.showElectrical,settings.showInlineFixtures,settings.showWater,settings.showLighting,settings.dimensions,settings.labels,settings.cleanView,vrActive,generation]);
- const dimLabels=[['5,450 mm',[2.725,2.83,-.15]],['3,300 mm',[-.15,2.83,1.65]],['2,440 mm',[3.4,1.02,2.58]],['≈ 980 mm',[4.79,.12,1.11]]];
- const nameLabels=settings.lang==='he'?[['כיור',[1.91,1.15,.4]],['כיריים',[3.88,1.15,.4]],['מקרר',[.6,1.98,2.78]],['אי',[3.4,1.15,2.1]]]:[['Sink',[1.91,1.15,.4]],['Induction',[3.88,1.15,.4]],['Fridge',[.6,1.98,2.78]],['Island',[3.4,1.15,2.1]]];
+ const mid=(ISLAND.x+ISLAND.width/2)/1000;
+ const dimLabels=[[ROOM.long+' mm',[ROOM.long/2000,2.83,-.15]],[ROOM.short+' mm',[-.15,2.83,ROOM.short/2000]],[ISLAND.width+' mm',[mid,1.02,(ISLAND.z+ISLAND.depth+80)/1000]],[clearance().workAisle+' mm',[mid,.12,(ISLAND.z+ROOM.counterDepth)/2000]]];
+ const station=id=>{const m=getModule(id);return [(m.x+m.w/2)/1000,1.15,.4];};
+ const he=settings.lang==='he';
+ const nameLabels=[[he?'כיור':'Sink',station('sink')],[he?'כיריים':'Induction',station('hob')],[he?'מקרר':'Fridge',[.6,1.98,2.78]],[he?'אי':'Island',[mid,1.15,(ISLAND.z+ISLAND.depth/2)/1000]]];
  return <div className="model-surface" ref={host}>{recovery.status==='ready'&&!vrActive&&<SceneLoading pending={scenePending} progress={scenePercent} lang={settings.lang} message={settings.lang==='he'?'טוען את המטבח…':'Loading kitchen…'}/>}<SceneRecoveryNotice status={recovery.status} dismissed={recovery.dismissed} lang={settings.lang} onRetry={()=>recovery.restart()} onDismiss={recovery.dismiss}/><><div className="projection-labels" hidden={settings.cleanView||vrActive}>{[...(settings.dimensions&&!settings.inspection?dimLabels:[]),...(settings.labels&&!settings.inspection?nameLabels:[])].map(([name,p],i)=><span className={i<dimLabels.length&&settings.dimensions?'dimension-label':'object-label'} ref={el=>labels.current[i]=el} data-point={p.join(',')} key={name}>{name}</span>)}</div>{!settings.cleanView&&!vrActive&&settings.showElectrical&&electricalLabelsVisible(settings)&&!settings.inspection&&<ElectricalCallouts ref={electricalOverlay} points={KITCHEN_SERVICE_POINTS.filter(p=>!p.water||settings.showWater!==false)} selectedId={selectedElectricalId} lang={settings.lang} onSelect={onElectricalSelect}/>}</></div>;
 });

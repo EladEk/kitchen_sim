@@ -53,7 +53,7 @@ test('electrical markers are inspectable and toggle in place while physical inli
    assert(!new THREE.Box3().setFromObject(p).isEmpty());
   }
  }finally{scene.dispose();}
- const hidden=createHomeScene(normalizeHomeSettings({showElectrical:false}));try{assert(E.points.every(p=>hidden.gardenGroups.get(p.id)?.userData.hasFixture&&hidden.gardenGroups.get(p.id).visible));assert(hidden.doorGroups.has('service-exit'));}finally{hidden.dispose();}
+ const hidden=createHomeScene(normalizeHomeSettings({showElectrical:false}));try{assert(E.points.every(p=>hidden.gardenGroups.get(p.id)?.userData.hasFixture&&hidden.gardenGroups.get(p.id).visible===(p.id!=='electrical-K09')));assert(hidden.doorGroups.has('service-exit'));}finally{hidden.dispose();}
  const filtered=createHomeScene(normalizeHomeSettings({electricalInferred:false}));try{assert(E.points.every(p=>filtered.gardenGroups.has(p.id)===!p.roomInferred));}finally{filtered.dispose();}
  assert(collisionBoxes().every(b=>!b.electricalId),'annotation layer adds no new walking obstacle');
 });
@@ -76,7 +76,7 @@ test('the additional 277903 photo has five established IDs, retains original byt
 
 test('H02 is mounted on the living-facing wall across the hall entrance while K09 keeps its separate proposed oven-side connection',()=>{
  const h=E.points.find(p=>p.label==='H02'),k=E.points.find(p=>p.label==='K09'),low=E.points.find(p=>p.label==='K10');assert.equal(h.roomId,'living');assert.equal(h.wallId,'bed-a-north');assert.equal(h.kind,'outlet');assert.deepEqual(h.normal,[0,-1]);assert(h.position[0]<k.observedPosition[0]-1);assert(h.position[2]<k.observedPosition[2]-.9);assert.equal(h.page,21);assert(h.positionInferred);assert.equal(h.height,2.2);assert(h.positionNoteHe.includes('משוערים'));
- assert.equal(k.kind,'preparation');assert.equal(k.height,1.65);assert.equal(k.observedHeight,1.15);assert.equal(k.relocation.accessPart,'oven:lift-up');near(k.observedPosition[0],low.position[0]);assert.equal(k.page,21);
+ assert.equal(k.kind,'preparation');assert.equal(k.height,1.65);assert.equal(k.observedHeight,1.11);assert.equal(k.relocation.accessPart,'oven:lift-up');near(k.observedPosition[0],low.position[0]);assert.equal(k.page,21);
  const scene=createHomeScene(normalizeHomeSettings({furniture:false}));try{scene.group.updateMatrixWorld(true);const node=scene.gardenGroups.get(h.id);assert.deepEqual(node.position.toArray(),h.position);assert(scene.picks.some(m=>m.userData.electricalId===h.id));assert(node.userData.inspectionView.from[2]<h.position[2]);}finally{scene.dispose();}
 });
 

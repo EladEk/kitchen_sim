@@ -1,3 +1,4 @@
+import {ROOM} from './model.mjs';
 import {DesignEvidence} from './DesignEvidence.jsx';
 import {KITCHEN_LIGHTING_POINTS} from './kitchen-lighting.mjs';
 import {KitchenLighting,LightingPlanMarkers} from './HomeLighting.jsx';
@@ -44,7 +45,7 @@ export function KitchenElectricalPlan({settings,onSelect}){
 }
 export function KitchenElectricalElevation({settings,wall,onSelect}){
  
- return <g className="kitchen-electrical-elevation">{kitchenElectricalElevation(wall).map(({point:p,x,y})=><ElectricalFixtureGlyph key={p.id} point={p} x={x} y={y} settings={settings} onSelect={onSelect}/>)}{KITCHEN_WATER_POINTS.filter(p=>p.wall===wall&&waterVisible(p,settings)).map(p=><WaterGlyph key={p.id} point={p} x={p.position[0]*1000} y={2600-p.height*1000} lang={settings.lang} onSelect={e=>{e.stopPropagation();onSelect?.(p.id);}}/>)}</g>;
+ return <g className="kitchen-electrical-elevation">{kitchenElectricalElevation(wall).map(({point:p,x,y})=><ElectricalFixtureGlyph key={p.id} point={p} x={x} y={y} settings={settings} onSelect={onSelect}/>)}{KITCHEN_WATER_POINTS.filter(p=>p.wall===wall&&waterVisible(p,settings)).map(p=><WaterGlyph key={p.id} point={p} x={p.position[0]*1000} y={ROOM.height-p.height*1000} lang={settings.lang} onSelect={e=>{e.stopPropagation();onSelect?.(p.id);}}/>)}</g>;
 }
 export function ElectricalFixtureGlyph({point:p,x,y,settings,onSelect}){
  const selected=settings.selectedElectricalId===p.id,label=`${p.label} · ${settings.lang==='he'?p.he:p.en}`,width=p.width*1000;
