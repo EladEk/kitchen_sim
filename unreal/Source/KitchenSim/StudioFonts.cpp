@@ -31,11 +31,12 @@ TSharedRef<const FCompositeFont> KitchenComposite()
     if (bHaveFaces)
     {
         // UE 5.9 FTypefaceEntry takes a filename, not an FFontData object.
+        // Filename-based faces must use LazyLoad; Inline asserts in FFontData.
         FTypeface HebrewTypeface;
         HebrewTypeface.Fonts.Add(FTypefaceEntry(
-            TEXT("Regular"), Regular, EFontHinting::Default, EFontLoadingPolicy::Inline));
+            TEXT("Regular"), Regular, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
         HebrewTypeface.Fonts.Add(FTypefaceEntry(
-            TEXT("Bold"), Bold, EFontHinting::Default, EFontLoadingPolicy::Inline));
+            TEXT("Bold"), Bold, EFontHinting::Default, EFontLoadingPolicy::LazyLoad));
 
         FCompositeSubFont Hebrew;
         Hebrew.Typeface = HebrewTypeface;
