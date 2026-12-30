@@ -8,7 +8,8 @@
 
 ## Verification
 
-- Committed source before checks. `python3 unreal/Tools/build.py --refresh` path: `npm run unreal:assets` then `--verify` — Hebrew fonts staged, kitchen/home/building meshes OK, cabinet `base`/`upper` plain AO channel min 230/255. Four launcher unit tests OK. `npm test` 199/199.
+- Committed source before checks. Regenerated StudioData/SourceArt (`geometry 1 • revision 5`). `python3 unreal/Tools/build.py --verify` — Hebrew fonts staged, kitchen/home/building meshes OK, cabinet `base`/`upper` plain AO channel min 230/255. Four launcher unit tests OK. `npm test` 199/199.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-HebrewCabinets-Clean.zip` (82,445,432 bytes, SHA-256 `04ca8b0fccc4da57cf2eae9d6284d29d9a450d169971e2855b36a5633f5e9de0`) includes `Content/Fonts`, revision-5 StudioData and `StudioFonts.cpp`.
 - Unreal Engine 5.9 is not on this host: C++ compile, FontFace commandlet, cook, APK and on-device Hebrew/cabinet checks remain for a UE 5.9 machine (`Build-Android.bat --refresh` then full package).
 
 ## Remaining work
