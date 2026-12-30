@@ -1,4 +1,4 @@
-#include "StudioFonts.h"
+﻿#include "StudioFonts.h"
 #include "Fonts/CompositeFont.h"
 #include "HAL/FileManager.h"
 #include "Misc/Paths.h"
