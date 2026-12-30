@@ -2,20 +2,20 @@
 
 ## Released source
 
-- `main` is `16ef99bc3f0dee172a1101e1d63ab3a8d8819900` after merging [PR #27](https://github.com/EladEk/kitchen_sim/pull/27) and the Unreal 5.9 compile fixes in [PR #28](https://github.com/EladEk/kitchen_sim/pull/28). The packaged tree matches `339ab704387a6eee865c989f8860e10488992dd4`.
-- Hebrew UI uses Noto Sans Hebrew with Roboto fallback. Cabinet bake AO and mobile SSAO were reduced for the white fronts. StoreVersion is 183 / 1.0.1.
+- `main` after [PR #27](https://github.com/EladEk/kitchen_sim/pull/27), [PR #28](https://github.com/EladEk/kitchen_sim/pull/28), and [PR #29](https://github.com/EladEk/kitchen_sim/pull/29) is `fb5f15630d553d973b788355e07eb4ff8a530078`. StoreVersion is 183 / 1.0.1.
+- Hebrew UI uses Noto Sans Hebrew with Roboto fallback. Cabinet bake AO and mobile SSAO were reduced for the white fronts.
+- **Startup crash after Unreal splash:** `StudioFonts.cpp` opened the Noto faces with `EFontLoadingPolicy::Inline`. UE 5.9 asserts on filename-based fonts with Inline. Both Regular and Bold faces now use `EFontLoadingPolicy::LazyLoad`, matching the published 183 APK.
 
 ## Verification
 
-- Committed the progress note before checks. `python3 unreal/Tools/build.py --verify` passed, including staged Noto Sans Hebrew fonts. Four launcher tests passed. `npm test` passed 199/199.
-- Windows UE 5.9 (`C:\Users\elad_\Epic Games\UE_5.9`) built the APK from `339ab70`: verify then `Build-Android.bat` succeeded. Package `com.eladek.kitchensim`, versionCode 183, versionName 1.0.1, arm64-v8a, debug-signed v2.
-- Draft prerelease [Kitchen Sim for Android 1.0.1 (183)](https://github.com/EladEk/kitchen_sim/releases/tag/untagged-cc93a7acc9764d2977cf) holds `KitchenSim-arm64.apk`: 226,791,863 bytes, SHA-256 `b6a39ac57f92bc5da7049e44ca8ab66e4b7a519c93c6f6783e5f17e6389b963e`. The downloaded asset matches that hash and contains `lib/arm64-v8a/libUnreal.so` plus `assets/main.obb.png`.
-- The 182 draft release was left in place.
-- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-183-Clean.zip` (82,430,071 bytes, SHA-256 `5db190e6ad8571072750d7c2e142d190225326b2a977553a5e2edaac60db312b`) includes Hebrew fonts, revision-5 StudioData and `StudioFonts.cpp`. ZIP integrity passed, and `python3 unreal/Tools/build.py --verify` passed from a fresh extraction.
+- Committed the LazyLoad source change before checks. `python3 unreal/Tools/build.py --verify` and `npm test` are recorded after this commit.
+- Windows UE 5.9 reproduced the Inline assert on `-game`, then stayed up after LazyLoad and logged Hebrew font load. The rebuilt APK was published as prerelease [Kitchen Sim for Android 1.0.1 (183)](https://github.com/EladEk/kitchen_sim/releases/tag/android-1.0.1-183): `KitchenSim-arm64.apk`, 226,791,903 bytes, SHA-256 `c28a754dffa68feb3ca8d6327d01adea12e30694e5697e93a9c0a2ca7900e359`. Package `com.eladek.kitchensim`, versionCode 183, versionName 1.0.1, arm64-v8a.
+- The earlier crashing draft asset (SHA-256 `b6a39ac57f92bc5da7049e44ca8ab66e4b7a519c93c6f6783e5f17e6389b963e`) was replaced. The 182 draft was left unchanged.
+- Clean package from the pre-LazyLoad notes: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-183-Clean.zip` (82,430,071 bytes, SHA-256 `5db190e6ad8571072750d7c2e142d190225326b2a977553a5e2edaac60db312b`).
 
 ## Remaining work
 
-- Install the 183 APK on an ARM64 Android 10+ phone. Confirm Hebrew tabs/buttons and RTL, and that white cabinets no longer look smudged under day light.
+- Install the published 183 APK on an ARM64 Android 10+ phone. Confirm it no longer dies after the Unreal splash, that Hebrew tabs/buttons and RTL work, and that white cabinets no longer look smudged under day light.
 
 ---
 # Kitchen Sim • Android Hebrew UI + clean white cabinets • 2026-12-30
