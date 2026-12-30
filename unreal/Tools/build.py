@@ -231,7 +231,7 @@ def package(engine, editor_only):
     ready.parent.mkdir(exist_ok=True)
     ready.unlink(missing_ok=True)
     run(editor, UPROJECT, "-run=pythonscript", "-script=" + str(PROJECT / "Tools" / "MakeMaterials.py"),
-        "-unattended", "-nop4", "-nosplash", "-nullrhi", "-stdout", "-FullStdOutLogOutput")
+        "-unattended", "-nop4", "-nosplash", "-AllowCommandletRendering", "-stdout", "-FullStdOutLogOutput")
     require(ready.is_file() and ready.read_text().strip() == "5.9", "Material generation did not complete")
     if editor_only:
         print("Editor project ready:", UPROJECT)
