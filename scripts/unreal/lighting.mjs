@@ -23,21 +23,24 @@ export function bakeScene(parts) {
   g.setIndex(indices);
   const bvh=new MeshBVH(g,{indirect:true});
   const ray=new Ray(),axis=new Vector3(),side=new Vector3(),toWindow=new Vector3(),cache=new Map();
-  const samples=Array.from({length:18},(_,i)=>{
-    const t=(i+.5)/18,phi=i*2.39996323;
+  // More hemisphere samples and a finer cache reduce blotches on large white doors.
+  const samples=Array.from({length:28},(_,i)=>{
+    const t=(i+.5)/28,phi=i*2.39996323;
     return [Math.cos(phi)*Math.sqrt(t), Math.sin(phi)*Math.sqrt(t), Math.sqrt(1-t)];
   });
   function shade(p,n) {
-    const key=[p.x*32,p.y*32,p.z*32,n.x*4,n.y*4,n.z*4].map(Math.round).join(',');
+    const key=[p.x*96,p.y*96,p.z*96,n.x*8,n.y*8,n.z*8].map(Math.round).join(',');
     if (cache.has(key)) return cache.get(key);
     axis.crossVectors(Math.abs(n.y)<.98?up:right,n).normalize();
     side.crossVectors(n,axis);
     ray.origin.copy(p).addScaledVector(n,.002);
     let ao=0;
+    // Short range (~35 cm): only local contact darkening, not mid-room smudges.
+    const reach=.35;
     for (const [x,y,z] of samples) {
       ray.direction.copy(n).multiplyScalar(z).addScaledVector(axis,x).addScaledVector(side,y);
-      const hit=bvh.raycastFirst(ray,DoubleSide,.001,.68);
-      if (hit) ao+=Math.pow(1-hit.distance/.68,1.45);
+      const hit=bvh.raycastFirst(ray,DoubleSide,.001,reach);
+      if (hit) ao+=Math.pow(1-hit.distance/reach,1.1);
     }
     // Window and strip response remain separate and are mixed by the UE day/night presets.
     let sky=0;
@@ -50,7 +53,10 @@ export function bakeScene(parts) {
     }
     const strip = p.x>stripStarts[0] && p.x<stripEnd && (p.x<stripStarts[2] || p.x>stripStarts[3])
       ? Math.exp(-3.5*Math.abs(p.z-.285)-2.4*Math.abs(1.42-p.y))*clamp(1.5-p.y+.35) : 0;
-    const channels=[1-.76*ao/samples.length,sky*.5,strip].map(c=>Math.round(clamp(c)*255));
+    // Soften AO so white cabinet fronts stay clean while corners still read.
+    const occluded=ao/samples.length;
+    const ambient=Math.max(.9, 1 - .32*occluded);
+    const channels=[ambient,sky*.5,strip].map(c=>Math.round(clamp(c)*255));
     cache.set(key,channels);
     return channels;
   }

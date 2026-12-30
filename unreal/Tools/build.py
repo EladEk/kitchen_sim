@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 4"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 5"
 
 
 def current_assets():
@@ -135,11 +135,27 @@ def verify_tall_run(manifest, raw_mesh):
             require(ends == [lo + 2, hi - 2], "Misaligned tall-unit front " + key)
 
 
+def verify_hebrew_fonts():
+    """Confirm the packaged TTF files exist and look like Noto Sans Hebrew."""
+    fonts = PROJECT / "Content" / "Fonts"
+    for face in ("NotoSansHebrew-Regular.ttf", "NotoSansHebrew-Bold.ttf"):
+        path = fonts / face
+        require(path.is_file() and path.stat().st_size > 1024, "Missing UI font " + face)
+        data = path.read_bytes()
+        require(data[:4] in (b"\x00\x01\x00\x00", b"OTTO") and b"cmap" in data,
+                face + " is not a TrueType/OpenType font")
+        require(b"Noto Sans Hebrew" in data or b"NotoSansHebrew" in data,
+                face + " does not identify as Noto Sans Hebrew")
+    require((fonts / "OFL.txt").is_file(), "Missing SIL Open Font License for Noto Sans Hebrew")
+    print("Hebrew UI fonts: Noto Sans Hebrew Regular/Bold staged under Content/Fonts")
+
+
 def verify_assets():
     info = json.loads(UPROJECT.read_text(encoding="utf-8"))
     require(info["EngineAssociation"] == "5.9", "Project is not targeting Unreal Engine 5.9")
     require(current_assets(),
             "Bake incomplete or incompatible. Rebuild with --refresh")
+    verify_hebrew_fonts()
     scans = json.loads((ART / "scans.json").read_text(encoding="utf-8"))
     require(scans, "Missing furniture materials")
     for name, maps in scans.items():
@@ -184,6 +200,12 @@ def verify_assets():
                 for vertex in struct.iter_unpack("<11f4x", vertices):
                     if not all(map(math.isfinite, vertex)):
                         raise RuntimeError("Invalid position, UV or tangent")
+                if scene == "kitchen":
+                    # Byte 44 is baked AO in the red channel; white cabinets need a high floor.
+                    ao_bytes = [vertices[i * 48 + 44] for i in range(count)]
+                    if part.get("role") in {"base", "upper"} and part.get("family") == "plain":
+                        require(min(ao_bytes) >= 220,
+                                "Cabinet AO too dark on " + part.get("action", part.get("role", "?")))
                 raw = stream.read(indices * 4)
                 require(len(raw) == indices * 4 and max(i[0] for i in struct.iter_unpack("<I", raw)) < count,
                         "Invalid triangle index")

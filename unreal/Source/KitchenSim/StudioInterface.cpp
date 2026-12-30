@@ -1,8 +1,8 @@
 #include "StudioPawn.h"
+#include "StudioFonts.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
-#include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
@@ -21,7 +21,11 @@ const FLinearColor Gold(.92f,.64f,.32f,1.f);
 TSharedRef<SWidget> Label(const FString& Text, FLinearColor Colour, int32 Size=16)
 {
     return SNew(STextBlock)
-        .Font(FCoreStyle::GetDefaultFontStyle("Bold",Size))
+        .Font(UiFont(FName("Bold"), Size))
+        .Justification(ETextJustify::Center)
+        .AutoWrapText(false)
+        .TextShapingMethod(ETextShapingMethod::FullShaping)
+        .FlowDirectionPreference(EFlowDirectionPreference::Culture)
         .ColorAndOpacity(Colour).Text(FText::FromString(Text));
 }
 
@@ -75,6 +79,7 @@ void AStudioPawn::DrawInterface()
     const TWeakObjectPtr<UGameViewportClient> WeakViewport(Viewport);
     TSharedRef<SDPIScaler> Scaled = SNew(SDPIScaler)
         .Visibility(EVisibility::SelfHitTestInvisible)
+        .FlowDirectionPreference(EFlowDirectionPreference::Culture)
         .DPIScale_Lambda([WeakViewport]{
             FVector2D Size = FVector2D::ZeroVector;
             if (WeakViewport.IsValid()) WeakViewport->GetViewportSize(Size);
@@ -105,7 +110,10 @@ void AStudioPawn::DrawInterface()
         [SNew(SBorder).Padding(FMargin(14,7)).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
             .BorderBackgroundColor(Ink)
             .Visibility_Lambda([this]{return Notice.IsEmpty()?EVisibility::Collapsed:EVisibility::HitTestInvisible;})
-            [SNew(STextBlock).ColorAndOpacity(Pearl).Font(FCoreStyle::GetDefaultFontStyle("Regular",16))
+            [SNew(STextBlock).ColorAndOpacity(Pearl).Font(StudioUI::UiFont(FName("Regular"),16))
+                .TextShapingMethod(ETextShapingMethod::FullShaping)
+                .FlowDirectionPreference(EFlowDirectionPreference::Culture)
+                .Justification(ETextJustify::Center)
                 .Text_Lambda([this]{return FText::FromString(Notice);})]];
 
     TSharedRef<SHorizontalBox> Choices=SNew(SHorizontalBox);

@@ -9,6 +9,7 @@
 #include "Engine/TextureCube.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/IConsoleManager.h"
+#include "Internationalization/Internationalization.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/ConfigCacheIni.h"
 #include "UObject/ConstructorHelpers.h"
@@ -39,7 +40,8 @@ AStudioPawn::AStudioPawn()
     PP.VignetteIntensity = .22f;
     PP.bOverride_AmbientOcclusionIntensity = true;
     PP.bOverride_AmbientOcclusionRadius = true;
-    PP.AmbientOcclusionRadius = 32.f;
+    // Short radius — baked vertex AO already covers cabinet contact shadows.
+    PP.AmbientOcclusionRadius = 14.f;
 
     Sun = CreateDefaultSubobject<UDirectionalLightComponent>(TEXT("WindowKey"));
     Sun->SetupAttachment(GetRootComponent());
@@ -63,6 +65,8 @@ void AStudioPawn::BeginPlay()
 {
     Super::BeginPlay();
     SetActorTransform(FTransform::Identity);
+    // UI strings are Hebrew; culture drives Slate RTL flow and shaping.
+    FInternationalization::Get().SetCurrentCulture(TEXT("he"));
     if (APlayerController* PC = Cast<APlayerController>(GetController()))
     {
         PC->bShowMouseCursor = true;
@@ -130,7 +134,8 @@ void AStudioPawn::Tune(int32 Index)
         Studio.Lamps[I]->SetCastShadows(Quality==2 && I<2);
     auto& PP = Lens->PostProcessSettings;
     PP.BloomIntensity = Quality==0 ? 0.f : .22f;
-    PP.AmbientOcclusionIntensity = Quality==0 ? 0.f : Quality==1 ? .58f : .82f;
+    // Keep mobile SSAO light so it does not re-smudge the white cabinets.
+    PP.AmbientOcclusionIntensity = Quality==0 ? 0.f : Quality==1 ? .18f : .28f;
     auto Set = [](const TCHAR* Name, int32 Value)
     {
         if (IConsoleVariable* CVar = IConsoleManager::Get().FindConsoleVariable(Name))

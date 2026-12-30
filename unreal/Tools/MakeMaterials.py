@@ -5,11 +5,38 @@ import unreal as ue
 
 ROOT = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 ART = ROOT / "SourceArt"
+FONTS = ROOT / "Content" / "Fonts"
 DEST = "/Game/StudioGenerated"
 LIB = ue.EditorAssetLibrary
 MAT = ue.MaterialEditingLibrary
 TOOLS = ue.AssetToolsHelpers.get_asset_tools()
 MP = ue.MaterialProperty
+
+
+def import_hebrew_fonts():
+    """Import Noto Sans Hebrew faces so the cook emits .ufont payloads for Android."""
+    faces = {}
+    for stem in ("NotoSansHebrew-Regular", "NotoSansHebrew-Bold"):
+        source = FONTS / (stem + ".ttf")
+        if not source.is_file():
+            raise RuntimeError("Missing " + str(source))
+        task = ue.AssetImportTask()
+        for key, value in {
+            "filename": str(source), "destination_path": DEST, "destination_name": stem,
+            "automated": True, "save": True, "replace_existing": True,
+            "replace_existing_settings": True,
+        }.items():
+            task.set_editor_property(key, value)
+        TOOLS.import_asset_tasks([task])
+        face = LIB.load_asset(DEST + "/" + stem)
+        if not isinstance(face, ue.FontFace):
+            raise RuntimeError("Expected FontFace for " + stem)
+        face.set_editor_property("loading_policy", ue.FontLoadingPolicy.INLINE)
+        LIB.save_loaded_asset(face, only_if_is_dirty=False)
+        faces[stem] = face
+    # Runtime still builds a composite over Roboto; these faces keep the TTF in the cooked pak.
+    ue.log("Kitchen Sim Hebrew font faces ready")
+    return faces
 
 
 def textures():
@@ -162,6 +189,7 @@ def sky():
 
 
 LIB.make_directory(DEST)
+import_hebrew_fonts()
 library = textures()
 for key in ("plain", "stone", "wood", "plaster", "floor", "glass"):
     surface(key, library)
