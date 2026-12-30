@@ -9,4 +9,4 @@ export const TALL_RUN=Object.freeze({
 });
 
 // The lower pantry leaf clears its internal drawers when perpendicular to the case.
-export const hingeTravel=(id,isFridge=false)=>id==='pantry:lower-door'?Math.PI/2:Math.PI*(isFridge?.42:.43);
+export const hingeTravel=(id,isFridge=false)=>['pantry:lower-door','drawers-60:door','storage-57:door','island-0:door','mixer:door'].includes(id)?Math.PI/2:Math.PI*(isFridge?.42:.43);

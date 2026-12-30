@@ -1,3 +1,4 @@
+import {SURVEY} from './kitchen-production.mjs';
 import {getModule} from './model.mjs';
 
 // Owner-requested proposal. The original survey rectangle and position are kept
@@ -12,6 +13,13 @@ export const K09_RELOCATION={
 };
 
 export function applyKitchenElectricalRelocation(observation,kitchenAnchor){
+ // Register measured long-wall locations without changing the photo evidence.
+ const stations={K06:'sink-power',K07:'socket',K08:'double',K09:'cancelled',K10:'tower-low'};
+ const station=SURVEY.find(s=>s.id===stations[observation.label]);
+ if(!station)return observation;
+ observation={...observation,photoPosition:observation.position,station:station.id,
+  position:[kitchenAnchor[0]-station.x/1000,station.y/1000,observation.position[2]],
+  width:station.id==='double'?.158:observation.width,height:station.y/1000};
  if(observation.label!=='K09')return observation;
  const r=K09_RELOCATION;
  return {...observation,observedPosition:[...observation.position],observedHeight:observation.height,observedNormal:[...observation.normal],relocation:r,

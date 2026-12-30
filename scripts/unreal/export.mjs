@@ -15,7 +15,8 @@ import {BUILDING_CENTER} from '../../src/building-layout.mjs';
 import {normalizeHomeSettings,ROOMS,DOORS,WINDOWS,ALL_HOME_PARTS,FURNITURE,
   PLOT,HOUSE,PUBLIC_ENTRY,ENTRANCE_SERVICES,polygonBounds,collisionBoxes,clearStandingPosition} from '../../src/home-model.mjs';
 import {TALL_RUN} from '../../src/kitchen-return.mjs';
-import {DEFAULTS,ROOM,ISLAND,MATERIALS,STONES,getModule} from '../../src/model.mjs';
+import {SOFFIT,OVEN,DRAWER_PITCH,SURVEY} from '../../src/kitchen-production.mjs';
+import {LONG,SHORT,UPPERS,ISLAND_UNITS,COUNTER,WINDOW,DEFAULTS,ROOM,ISLAND,MATERIALS,STONES,getModule} from '../../src/model.mjs';
 import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
 
@@ -83,14 +84,17 @@ async function kitchen() {
   const motions=captureMotion(model.group,model.openingObjects,
     ()=>model.updateKinematics({openParts:OPENING_IDS}),()=>model.updateKinematics({openParts:[]}));
   const info={
-    room:ROOM,tallRun:TALL_RUN,island:ISLAND,lamps:lamps(model.group),
+    room:ROOM,tallRun:TALL_RUN,island:ISLAND,
+    production:{long:LONG,short:SHORT,uppers:UPPERS,island:ISLAND_UNITS,window:WINDOW,counter:COUNTER,
+      soffit:SOFFIT,oven:OVEN,drawers:DRAWER_PITCH,stations:SURVEY},
+    lamps:lamps(model.group),
     paints:swatches(MATERIALS),stones:swatches(STONES),
     actions:OPENINGS.map(o=>({id:o.id,label:getModule(o.cabinetId).he+' · '+o.he,needs:o.requires})),
     views:[
-      camera('האי',[5.55,1.54,5.16],[2.61,1.2,1.07]),
+      camera('האי',[5.77,1.56,5.68],[2.69,1.29,1.01]),
       camera('מול השיש',[2.67,1.62,4.34],[2.69,1.26,.46]),
-      camera('אזור הבישול',[4.64,1.48,1.91],[3.55,1.16,.19]),
-      camera('כיור',[2.77,1.48,1.65],[1.76,1.04,.29]),
+      camera('אזור הבישול',[4.12,1.48,1.64],[3.58,1.19,.19]),
+      camera('כיור',[2.74,1.48,1.65],[2.09,1.04,.29]),
       // Fit floor to trim on wide, landscape phones with the 74° camera.
       camera('מקרר ומזווה',[5.65,1.44,4.9],[.6,1.44,1.75]),
       camera('מבט על',[2.78,6.23,1.84],[2.78,.45,1.64])
@@ -166,4 +170,4 @@ await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 2\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 3\n');

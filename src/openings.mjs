@@ -12,10 +12,10 @@ const build=(m)=>{
  if(m.type==='fridge')return [item('upper-door-left','Upper left door','דלת עליונה שמאל'),item('upper-door-right','Upper right door','דלת עליונה ימין'),item('door-left','Fridge left door','דלת מקרר שמאל'),item('door-right','Fridge right door','דלת מקרר ימין'),item('bin-0','Left produce drawer','מגירת ירקות שמאל','drawer',['door-left']),item('bin-1','Right produce drawer','מגירת ירקות ימין','drawer',['door-right'])];
  if(m.type==='dishwasher')return [item('door','Dishwasher door','דלת המדיח'),item('rack-1','Upper rack','סלסלה עליונה','basket',['door']),item('rack-0','Lower rack','סלסלה תחתונה','basket',['door'])];
  if(m.type==='baskets')return [item('door','Cabinet door','דלת הארון'),...[0,1,2].map(i=>item(`basket-${i}`,['Bottom basket','Middle basket','Top basket'][i],['סלסלה תחתונה','סלסלה אמצעית','סלסלה עליונה'][i],'basket',['door']))];
- // The 500 mm bottle carriage has a single full-height front with linked levels.
- if(m.type==='pullout')return [item('front','Bottle pull-out · both levels','נשלף בקבוקים · שני מפלסים','drawer')];
+ if(m.type==='pullout')return [item('front','Bottle carriage','עגלת בקבוקים','drawer'),
+  item('inner','Shallow inner pull-out','מגירה פנימית נמוכה','drawer',['front'])];
  const parts=[item('door','Cabinet door','דלת הארון')];
- if(m.internalDrawers)for(let i=0;i<m.internalDrawers;i++)parts.push(item(`internal-${i}`,i?'Upper internal drawer':'Lower internal drawer',i?'מגירה פנימית עליונה':'מגירה פנימית תחתונה','drawer',['door']));
+ if(m.internalDrawers)for(let i=0;i<m.internalDrawers;i++)parts.push(item(`internal-${i}`,'Inner drawer '+(i+1),'מגירה פנימית '+(i+1),'drawer',['door']));
  if(m.mixerLift)parts.push(item('mixer-lift','Mixer lift','מעלית מיקסר','lift',['door']));
  return parts;
 };

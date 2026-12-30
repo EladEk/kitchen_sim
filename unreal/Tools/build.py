@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 2"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 3"
 
 
 def current_assets():
@@ -69,6 +69,27 @@ def check_walk(manifest, actions):
                 continue
             dx, dy = x - max(a, min(c, x)), y - max(b, min(d, y))
             require(dx*dx + dy*dy >= radius*radius, "Camera collides at " + view["name"])
+
+
+def verify_production(manifest):
+    plan, room, island = manifest["production"], manifest["room"], manifest["island"]
+    for side in ("long", "short"):
+        at = 0
+        for unit in plan[side]:
+            pos = unit["x"] if side == "long" else room[side] - unit["z"] - unit["w"]
+            require(at == pos, "Gap or overlap in " + side)
+            at += unit["w"]
+        require(at == room[side], "Wall does not close")
+    require(room["worktop"] == room["plinth"] + sum(plan["drawers"]) + room["stone"] == 902,
+            "Incorrect countertop height")
+    require(room["upperBottom"] + room["upperHeight"] + room["closure"] == plan["soffit"]["bottom"],
+            "Incorrect soffit height")
+    hob = next(m for m in plan["long"] if m["id"] == "hob")
+    require(plan["uppers"][2]["x"] == hob["x"] and plan["uppers"][2]["w"] == hob["w"],
+            "Hood is off centre")
+    require(island["depth"] - island["backFace"] == 300 and island["endDepth"] == 610
+            and island["z"] - room["counterDepth"] == 1100 and island["x"] - room["sideDepth"] == 2500,
+            "Incorrect island clearance")
 
 
 def verify_tall_run(manifest, raw_mesh):
@@ -150,6 +171,7 @@ def verify_assets():
                 at += count * 48 + indices * 4
             require(stream.read(1) == b"", "Trailing mesh bytes")
             if scene == "kitchen":
+                verify_production(manifest)
                 verify_tall_run(manifest, stream)
         require(animated == actions, "Missing animation in " + scene + ": " + str(actions ^ animated))
         print(f"{scene}: {len(manifest['sections'])} sections, {len(actions)} actions, {at:,} bytes")

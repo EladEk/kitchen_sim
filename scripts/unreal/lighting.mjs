@@ -1,12 +1,15 @@
 // Offline diffuse visibility and a local high dynamic range reflection probe.
 // All geometry here is in metres, in the coordinate system of the source model.
 import {BufferGeometry, Float32BufferAttribute, Ray, Vector3, DoubleSide} from 'three';
+import {UPPERS,WINDOW} from '../../src/model.mjs';
 import {MeshBVH} from 'three-mesh-bvh';
 import {writeFile} from 'node:fs/promises';
 
 const clamp = x => Math.max(0, Math.min(1,x));
 const up = new Vector3(0,1,0), right = new Vector3(1,0,0);
 export function bakeScene(parts) {
+  const windowSamples=[.25,.75].map(t=>(WINDOW.x+t*WINDOW.width)/1000);
+  const stripStarts=UPPERS.map(m=>m.x/1000),stripEnd=stripStarts[3]+UPPERS[3].w/1000;
   const vertices=[], indices=[], colours=[];
   for (const part of parts) {
     if (part.surface.glass || part.surface.glow || part.surface.dressing) continue;
@@ -38,14 +41,14 @@ export function bakeScene(parts) {
     }
     // Window and strip response remain separate and are mixed by the UE day/night presets.
     let sky=0;
-    for (const x of [.28,.78]) {
+    for (const x of windowSamples) {
       toWindow.set(x,1.74,.055).sub(ray.origin);
       const d=toWindow.length();
       ray.direction.copy(toWindow).normalize();
       const cosine=n.dot(ray.direction);
       if (cosine>0 && !bvh.raycastFirst(ray,DoubleSide,.002,d-.02)) sky+=cosine/(1+d*d*.48);
     }
-    const strip = p.x>1.08 && p.x<4.83 && (p.x<3.47 || p.x>4.37)
+    const strip = p.x>stripStarts[0] && p.x<stripEnd && (p.x<stripStarts[2] || p.x>stripStarts[3])
       ? Math.exp(-3.5*Math.abs(p.z-.285)-2.4*Math.abs(1.42-p.y))*clamp(1.5-p.y+.35) : 0;
     const channels=[1-.76*ao/samples.length,sky*.5,strip].map(c=>Math.round(clamp(c)*255));
     cache.set(key,channels);

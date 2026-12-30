@@ -46,7 +46,8 @@ import {createVeredKitchenTap} from './kitchen-tap.js';
 import {roomHasOrderedCladding} from './home-finish-schedule.mjs';
 import {buildElectricalPoints,buildWaterPoints} from './home-electrical-scene.js';
 import {TALL_RUN as R} from './kitchen-return.mjs';
-import {LONG,SHORT,UPPERS,ISLAND,ISLAND_UNITS,MATERIALS,STONES,DEFAULTS} from './model.mjs';
+import {DRAWER_PITCH,OVEN,stoolX,stoolZ,SOFFIT} from './kitchen-production.mjs';
+import {LONG,SHORT,UPPERS,ISLAND,ISLAND_UNITS,COUNTER,ROOM as KR,MATERIALS,STONES,DEFAULTS} from './model.mjs';
 
 export function createHomeScene(settings,{mode='overview',selectedRoom='living',kitchenSettings=DEFAULTS,context=true,daylight=true}={}){
  const group=new THREE.Group(),picks=[],resources=[],motions=[],roomGroups=new Map(),furnitureGroups=new Map(),doorGroups=new Map(),shutterGroups=new Map();
@@ -278,24 +279,67 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
  // simulator. Its dedicated route retains the complete detailed mechanisms.
  const kg=new THREE.Group();kg.position.set(KITCHEN_ANCHOR[0],0,KITCHEN_ANCHOR[1]);kg.rotation.y=Math.PI;group.add(kg);
  const baseChoice=MATERIALS.find(m=>m.id===kitchenSettings.base),upperChoice=MATERIALS.find(m=>m.id===kitchenSettings.upper),baseMat=surface(baseChoice?.wood?'wood':'paint',baseChoice?.color||'#e4e1d9',{interior:true}),upMat=surface(upperChoice?.wood?'wood':'paint',upperChoice?.color||'#e4e1d9',{interior:true}),topMat=surface('stone',STONES.find(m=>m.id===kitchenSettings.stone)?.color||'#d5cbb7',{interior:true}),kitchenData={action:'kitchen',roomId:'kitchen'};
+ {
+ // Closed walk geometry uses the production stations and front divisions.
+ const slab=KR.stone/1000,topY=KR.worktop/1000,cy=(KR.plinth+KR.body/2)/1000;
+ const detail=part=>({...kitchenData,part});
+ const fronts=(m,axis,mid,faceZ)=>{
+  const cuts=m.type==='drawers'||m.type==='hob'?DRAWER_PITCH:[KR.body];
+  let y=KR.baseTop;
+  for(const dy of cuts){
+   y-=dy;
+   const hh=(dy-4)/1000,w=(m.w-4)/1000;
+   if(axis==='short')box(faceZ,(y+dy/2)/1000,mid,.018,hh,w,baseMat,kg,detail('return-front'));
+   else box(mid,(y+dy/2)/1000,faceZ,w,hh,.018,baseMat,kg,detail('base-front'));
+   if(cuts.length>1)box(mid,(y+dy-15)/1000,faceZ+(axis==='island'?-.011:.011),w-.036,.006,.004,dark,kg,kitchenData);
+  }
+ };
  for(const m of LONG){
-  if(m.type==='corner'||m.type==='panel')continue;
-  const x=(m.x+m.w/2)/1000,w=m.w/1000,h=m.type==='oven'?2.4:.874;
+  const x=(m.x+m.w/2)/1000,w=m.w/1000,h=m.h/1000;
+  if(m.type==='panel'){box(x,(h+.12)/2,.305,w,h-.12,.61,baseMat,kg,kitchenData);continue;}
+  box(x,.06,.27,w,.12,.51,dark,kg,detail('black-plinth'));
+  if(m.type==='oven'){
+   box(x,(h+.12)/2,.295,w,h-.12,.59,baseMat,kg,kitchenData);
+   const a=OVEN.bottom/1000,b=a+OVEN.height/1000,c=b+OVEN.lift/1000;
+   for(const [lo,hi] of [[.12,.42],[.42,a],[b,c],[c,h]])box(x,(lo+hi)/2,.6,w-.004,hi-lo-.004,.018,baseMat,kg,detail('oven-front'));
+   box(x,(a+b)/2,.603,w-.008,b-a,.026,dark,kg,detail('oven-face'));
+   box(x,b-.039,.618,w-.008,.074,.008,steel,kg,kitchenData);
+   box(x,b-.12,.631,w-.12,.014,.02,steel,kg,kitchenData);
+   box(m.x/1000-.0095,(h+topY-slab)/2,.305,.019,h-topY+slab,.61,baseMat,kg,kitchenData);
+   continue;
+  }
   if(m.type==='sink'){
-   for(const sign of [-1,1])box(x+sign*(w/2-.009),.497,.3,.018,.754,.59,baseMat,kg,kitchenData);
-   box(x,.14,.3,w,.018,.59,baseMat,kg,kitchenData);box(x,.497,.012,w,.754,.012,baseMat,kg,kitchenData);
-   for(const sign of [-1,1])box(x+sign*w/4,.497,.6,w/2-.004,.75,.018,baseMat,kg,kitchenData);
-   const shape=new THREE.Shape();shape.moveTo(x-w/2,0);shape.lineTo(x+w/2,0);shape.lineTo(x+w/2,.62);shape.lineTo(x-w/2,.62);shape.closePath();shape.holes.push(vegasCutoutPath(x,SINK.centerZ/1000,.001));
-   const geometry=new THREE.ExtrudeGeometry(shape,{depth:.038,bevelEnabled:false,curveSegments:12});geometry.rotateX(Math.PI/2);geometry.translate(0,.912,0);metricSurfaceUVs(geometry);resources.push(geometry);const top=new THREE.Mesh(geometry,topMat);top.userData={...kitchenData,part:'home-sink-worktop'};top.castShadow=top.receiveShadow=true;kg.add(top);picks.push(top);
-   const vegas=createVegasSink(resources);vegas.position.set(x,.912,SINK.centerZ/1000);vegas.traverse(o=>{if(o.isMesh){o.userData={...o.userData,...kitchenData};picks.push(o);}});kg.add(vegas);
-  }else{box(x,h/2,.3,w-.006,h,.6,baseMat,kg,kitchenData);if(m.type!=='oven')box(x,.893,.31,w,.038,.62,topMat,kg,kitchenData);}
-  if(['drawers','hob'].includes(m.type))for(const y of [.32,.61])box(x,y,.604,w-.025,.006,.008,dark,kg);
-  if(m.type==='oven')box(x,1.16,.606,.55,.58,.025,dark,kg,kitchenData);
+   for(const sign of [-1,1])box(x+sign*(w/2-.009),cy,.295,.018,KR.body/1000,.59,baseMat,kg,kitchenData);
+   for(const sign of [-1,1])box(x+sign*w/4,cy,.6,w/2-.004,(KR.body-4)/1000,.018,baseMat,kg,kitchenData);
+   const vegas=createVegasSink(resources);vegas.position.set(x,topY,SINK.centerZ/1000);
+   vegas.traverse(o=>{if(o.isMesh){o.userData={...o.userData,...kitchenData};picks.push(o);}});kg.add(vegas);
+   const tap=createVeredKitchenTap(resources);tap.position.set(x,topY,SINK.tapZ/1000);
+   tap.traverse(o=>{if(o.isMesh){o.userData={...o.userData,...kitchenData};picks.push(o);}});kg.add(tap);
+  }else{
+   box(x,cy,.295,w-.002,KR.body/1000,.59,baseMat,kg,kitchenData);
+   fronts(m,'long',x,.6);
+   if(m.type==='hob'){
+    box(x,topY+.003,.31,.812,.006,.52,dark,kg,detail('home-hob'));
+    for(let i=-2;i<=2;i++)box(x,.06+i*.008,.527,.2,.004,.004,steel,kg,detail('vent-slat'));
+   }
+  }
  }
+ const lx=(COUNTER.long-KR.side)/1000,lz=(COUNTER.short-KR.side)/1000,depth=KR.counterDepth/1000;
+ const shape=new THREE.Shape();shape.moveTo(0,0);shape.lineTo(lx,0);shape.lineTo(lx,depth);
+ shape.lineTo(depth,depth);shape.lineTo(depth,lz);shape.lineTo(0,lz);shape.closePath();
+ const sink=LONG.find(m=>m.type==='sink'),hob=LONG.find(m=>m.type==='hob'),hc=(hob.x+hob.w/2)/1000;
+ shape.holes.push(vegasCutoutPath((sink.x+sink.w/2)/1000,SINK.centerZ/1000,.001));
+ const cut=new THREE.Path();cut.moveTo(hc-.39,.06);cut.lineTo(hc-.39,.56);cut.lineTo(hc+.39,.56);cut.lineTo(hc+.39,.06);cut.closePath();shape.holes.push(cut);
+ const geometry=new THREE.ExtrudeGeometry(shape,{depth:slab,bevelEnabled:false,curveSegments:12});
+ geometry.rotateX(Math.PI/2);geometry.translate(0,topY,0);metricSurfaceUVs(geometry);resources.push(geometry);
+ const top=new THREE.Mesh(geometry,topMat);top.userData=detail('home-sink-worktop');top.castShadow=top.receiveShadow=true;kg.add(top);picks.push(top);
  for(const m of SHORT){
   if(m.type==='corner')continue;
   const z=(m.z+m.w/2)/1000,w=m.w/1000,h=m.h/1000;
-  if(m.type!=='fridge'&&m.type!=='pantry'){box(.3,h/2,z,.6,h,w-.006,baseMat,kg,kitchenData);continue;}
+  if(m.type!=='fridge'&&m.type!=='pantry'){
+   box(.27,.06,z,.51,.12,w,dark,kg,detail('black-plinth'));
+   box(.295,cy,z,.59,KR.body/1000,w-.002,baseMat,kg,kitchenData);fronts(m,'short',z,.6);continue;
+  }
   const fridge=m.type==='fridge',paint=fridge?upMat:baseMat;
   const top=R.top/1000,split=R.split/1000,upper=R.upperHeight/1000;
   const data=part=>({...kitchenData,part:m.type+'-'+part});
@@ -316,10 +360,31 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
     box(.6,(lo+hi)/2,z,.018,hi-lo-.004,w-.004,paint,kg,data(key),.002);
   }
  }
- for(const m of UPPERS)box((m.x+m.w/2)/1000,1.95,.16,m.w/1000-.008,.9,.32,upMat,kg,kitchenData);
- box(3.88,.92,.31,.812,.012,.52,dark,kg,kitchenData);const kitchenTap=createVeredKitchenTap(resources);kitchenTap.position.set(1.91,.912,SINK.tapZ/1000);kitchenTap.traverse(o=>{if(o.isMesh){o.userData={...o.userData,...kitchenData};picks.push(o);}});kg.add(kitchenTap);
- box((ISLAND.x+1220)/1000,.45,(ISLAND.z+295)/1000,2.4,.874,.59,baseMat,kg,kitchenData);box((ISLAND.x+1220)/1000,.893,(ISLAND.z+450)/1000,2.44,.038,.9,topMat,kg,kitchenData);
- for(let i=0;i<4;i++){const x=(ISLAND.x+340+i*585)/1000,z=(ISLAND.z+1160)/1000;cylinder(x,.65,z,.17,.05,oak,kg);cylinder(x,.32,z,.025,.62,ink,kg);cylinder(x,.025,z,.17,.04,ink,kg);}
+ box(.305,(KR.height+KR.baseTop)/2000,lz+.0095,.61,(KR.height-KR.baseTop)/1000,.019,baseMat,kg,detail('pantry-cheek'));
+ const cabinetTop=KR.towerTop/1000,closeY=(KR.towerTop+SOFFIT.bottom)/2000;
+ for(const m of UPPERS){
+  const x=(m.x+m.w/2)/1000;
+  box(x,cabinetTop-m.h/2000,m.d/2000,m.w/1000,m.h/1000,m.d/1000,upMat,kg,detail('upper-case'));
+  for(const sign of [-1,1])box(x+sign*m.w/4000,cabinetTop-KR.upperFront/2000,(m.d+10)/1000,m.w/2000-.004,(KR.upperFront-4)/1000,.018,upMat,kg,detail('work-upper-front'));
+ }
+ const left=(UPPERS[0].x-KR.side)/1000;
+ box((left+lx)/2,closeY,.185,lx-left,KR.closure/1000,.37,upMat,kg,detail('work-closure'));
+ box((lx+KR.long/1000)/2,closeY,.305,KR.long/1000-lx,KR.closure/1000,.61,baseMat,kg,detail('tower-closure'));
+ box(hc,KR.upperBottom/1000-.0125,.195,.894,.025,.31,steel,kg,detail('hood-trim'));
+ const ix=(ISLAND.x+ISLAND.width/2)/1000,iz=ISLAND.z/1000,back=ISLAND.backFace/1000;
+ box(ix,.06,iz+.295,2.35,.12,.47,dark,kg,detail('island-plinth'));
+ box(ix,cy,iz+.02+ISLAND.baseDepth/2000,2.4,KR.body/1000,ISLAND.baseDepth/1000,baseMat,kg,kitchenData);
+ for(const m of ISLAND_UNITS)fronts(m,'island',(m.x+m.w/2)/1000,iz+.010);
+ box(ix,topY-slab/2,iz+ISLAND.depth/2000,ISLAND.width/1000,slab,ISLAND.depth/1000,topMat,kg,detail('home-island-top'));
+ box(ix,cy,iz+back-.0095,ISLAND.backWidth/1000,KR.body/1000,.019,baseMat,kg,detail('home-island-back'));
+ for(const sign of [-1,1])for(const [a,b] of [[0,back-.019],[back,ISLAND.endDepth/1000]])
+  box(ix+sign*1.2095,cy,iz+(a+b)/2,.019,KR.body/1000,b-a,baseMat,kg,detail('home-island-end'));
+ for(const dy of [-.23,0,.23]){
+  box(ix-1.221,cy+dy,iz+.295,.005,.06,.165,mat('#fafafa'),kg,detail('home-island-vent'));
+  for(let i=-2;i<=2;i++)box(ix-1.224,cy+dy+i*.008,iz+.295,.002,.004,.147,dark,kg,kitchenData);
+ }
+ for(let i=0;i<4;i++){const x=stoolX(i)/1000,z=stoolZ/1000;cylinder(x,.65,z,.17,.05,oak,kg);cylinder(x,.32,z,.025,.62,ink,kg);cylinder(x,.025,z,.17,.04,ink,kg);}
+ }
  for(const [id,p] of buildElectricalPoints({group,box,cylinder,mat,resources,settings}))gardenGroups.set(id,p);
  for(const [id,p] of buildWaterPoints({group,box,cylinder,mat,resources,settings,points:WATER_LAYOUT.points}))gardenGroups.set(id,p);
  if(['building','unit','walk'].includes(mode)&&!wallCutaway)for(const w of CONSTRUCTION_WALLS.filter(w=>w.external)){

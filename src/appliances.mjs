@@ -9,7 +9,7 @@ export const HOB={
  url:'https://www.siemens-home.bsh-group.com/uk/en/mkt-product/EX875LYV1E'
 };
 export const HOOD={
- id:'elica-boxin-lx-90',cabinetId:'upper-3',brand:'Elica',model:'BOXIN LX · 90 cm',
+ id:'elica-boxin-lx-90',cabinetId:'upper-2',brand:'Elica',model:'BOXIN LX · 90 cm',
  variants:['BOXINLX/IX/A/90','BOXINLX/BLMAT/A/90'],
  width:894,depth:310,mountingWidth:862,bodyHeight:60,panHeight:35,trimHeight:25,
  motorWidth:305,motorDepth:269.8,motorHeight:278.8,motorRearOffset:16.2,

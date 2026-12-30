@@ -1,3 +1,4 @@
+import {ROOM as KITCHEN_ROOM, ISLAND, WINDOW as KITCHEN_WINDOW} from './kitchen-production.mjs';
 import {normalizeCameraPlan} from './security-camera-settings.mjs';
 import {INTERIOR_WHITE,WALL_PAINT_VERSION} from './interior-finish.mjs';
 import {normalizeBuildingLevel,normalizeTourDestination} from './building-layout.mjs';
@@ -38,7 +39,7 @@ export const PUBLIC_ENTRY=polygon(rect(1141.74,42.28,1277.82,159.1));
 const room=(id,he,en,kind,pdf,walkPdf,size,icon,description)=>({id,he,en,kind,polygon:polygon(pdf),walk:point(...walkPdf),size,icon,description});
 export const ROOMS=[
  room('living','סלון','Living room','living',[[679.74,45.7],[1138.92,45.7],[1138.92,108.04],[1133.28,108.04],[1133.28,167.62],[951.8,167.62],[951.8,357.52],[892.32,357.52],[892.32,300.82],[679.74,300.82]],[940,160],'795 × 445 cm','sofa','הספה מוצמדת לקיר שבו הייתה הטלוויזיה. הטלוויזיה על הקיר שממול; פינת האוכל בוטלה.'),
- room('kitchen','מטבח','Kitchen','kitchen',rect(951.8,167.62,1260.78,357.52),[1130,290],'330 cm · קיר עבודה 545 cm','kitchen','מעבר לסימולטור המטבח המפורט עם פתיחת כל דלת ומגירה.'),
+ room('kitchen','מטבח','Kitchen','kitchen',rect(951.8,167.62,1260.78,357.52),[1130,290],'333.6 cm · קיר עבודה 555 cm','kitchen','מעבר לסימולטור המטבח המפורט עם פתיחת כל דלת ומגירה.'),
  room('bedroom-a','חדר שינה 1','Bedroom 1','bedroom',[[606,306.46],[807.3,306.46],[807.3,408.52],[815.76,408.52],[815.76,465.22],[606,465.22]],[740,405],'350 × 280 cm','bed','הארון ליד הדלת, על המשך קיר הכניסה ופונה לתוך החדר. מיטה 120×190 ס״מ.'),
  room('bedroom-b','חדר שינה 2','Bedroom 2','bedroom',rect(606,470.92,815.76,629.62),[740,558],'365 × 280 cm','bed','הארון ליד הדלת, על המשך קיר הכניסה. שולחן המחשב עבר למיקום הארון הקודם; מיטה 120×190 ס״מ.'),
  room('master','חדר הורים','Main bedroom','bedroom',[[719.4,635.32],[815.76,635.32],[815.76,921.58],[606,921.58],[606,743.02],[719.4,743.02]],[755,790],'365 × 310 cm · אזור שינה','bed','חדר בצורת ר׳ סביב חדר הרחצה הפרטי. נשמר המתאר המקורי.'),
@@ -104,7 +105,13 @@ export const WINDOWS=[
  opening('ensuite-window','west',655.12,683.5,['ensuite'],'חלון הרחצה','window',1.3,.7),
  opening('bed-c-window','south',844.14,912.18,['bedroom-c'],'חלון דרומי','window',1,1.1),
  opening('safe-window','safe-south',1007.1,1066.62,['safe-room'],'חלון הממ״ד','window',1,1.1),
- opening('kitchen-window','kitchen-south',1204.14,1255.14,['kitchen'],'חלון המטבח','window',1.1,1),
+ // Preserve the earlier nominal schedule as evidence. Use the field opening
+ // and the surveyed underside of the roller box for the glazed portion.
+ {...opening('kitchen-window','kitchen-south',1204.14,1255.14,['kitchen'],'חלון המטבח','window'),
+  start:KITCHEN_ANCHOR[0]-(KITCHEN_WINDOW.x+KITCHEN_WINDOW.width)/1000,
+  end:KITCHEN_ANCHOR[0]-KITCHEN_WINDOW.x/1000,width:KITCHEN_WINDOW.width/1000,
+  height:(KITCHEN_WINDOW.shutterBottom-KITCHEN_WINDOW.sill)/1000,sill:KITCHEN_WINDOW.sill/1000,
+  sillInferred:false,openingHeight:KITCHEN_WINDOW.openingHeight/1000},
  opening('utility-window','utility-east',400,431.2,['laundry'],'חלון השירות','window',1.2,.9)
 ];
 // Keep documented axes and all opening coordinates immutable. Construction
@@ -267,7 +274,9 @@ export function collisionBoxes(openDoors=[],withFurniture=true,closedShutters=[]
  result.push({...shed.shelves,shedShelf:true});
  for(const a of shed.appliances)result.push({minX:a.x-a.w/2,maxX:a.x+a.w/2,minZ:a.z-a.d/2,maxZ:a.z+a.d/2,shedApplianceId:a.id});
  const [kx,kz]=KITCHEN_ANCHOR;
- result.push({minX:kx-5.45,maxX:kx,minZ:kz-.62,maxZ:kz,kitchen:true},{minX:kx-.66,maxX:kx,minZ:kz-3.3,maxZ:kz,kitchen:true},{minX:kx-4.62,maxX:kx-2.18,minZ:kz-2.5,maxZ:kz-1.6,kitchen:true});
+ result.push({minX:kx-KITCHEN_ROOM.long/1000,maxX:kx,minZ:kz-KITCHEN_ROOM.counterDepth/1000,maxZ:kz,kitchen:true},
+  {minX:kx-.66,maxX:kx,minZ:kz-KITCHEN_ROOM.short/1000,maxZ:kz,kitchen:true},
+  {minX:kx-(ISLAND.x+ISLAND.width)/1000,maxX:kx-ISLAND.x/1000,minZ:kz-(ISLAND.z+ISLAND.depth)/1000,maxZ:kz-ISLAND.z/1000,kitchen:true});
  if(withFurniture)for(const f of furnitureForSettings({furnitureLayout})){if(['shower','tv'].includes(f.kind))continue;const rotated=Math.abs(Math.sin(f.rotation))>.5,ww=rotated?f.d:f.w,dd=rotated?f.w:f.d;result.push({minX:f.position[0]-ww/2,maxX:f.position[0]+ww/2,minZ:f.position[1]-dd/2,maxZ:f.position[1]+dd/2,furnitureId:f.id});}
  return result;
 }
