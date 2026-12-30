@@ -126,9 +126,11 @@ export function collect(root,motions,scene) {
       if(m.transparent&&m.opacity<.5&&!surface.glass) continue;
       const storey=Number.isInteger(data.exportStorey)?data.exportStorey:-1;
       const shell=!!data.exportShell;
+      const partName=String(data.part||'');
+      const yard=/shed/.test(partName)?'shed':/pergola/.test(partName)?'pergola':/fence/.test(partName)?'fence':'';
       const from=pose(motion?.closed||identity),to=pose(motion?.open||identity);
-      const key=JSON.stringify([motion?.id,from,to,surface,storey,shell]);
-      const batch=groups.get(key)||{from,to,surface,action:motion?.id||'',storey,shell,points:[],indices:[]};
+      const key=JSON.stringify([motion?.id,from,to,surface,storey,shell,yard]);
+      const batch=groups.get(key)||{from,to,surface,action:motion?.id||'',storey,shell,yard,points:[],indices:[]};
       groups.set(key,batch);
       for(let copy=0;copy<(o.isInstancedMesh?o.count:1);copy++) {
         const world=o.matrixWorld.clone();
@@ -198,7 +200,8 @@ export async function writeMesh(name,parts,info,output,art) {
     sections.push({
       offset,vertices:points.length,indices:indices.length,from,to,action,...surface,
       ...(Number.isInteger(part.storey)?{storey:part.storey}:{}),
-      ...(part.shell?{shell:true}:{})
+      ...(part.shell?{shell:true}:{}),
+      ...(part.yard?{yard:part.yard}:{})
     });
     chunks.push(buffer);offset+=buffer.length;
   }

@@ -8,7 +8,7 @@ import {FURNITURE_CATEGORIES} from '../../public-view/furniture-catalog.mjs';
 import {BUILDING,BUILDING_FLOORS,BUILDING_CENTER} from '../../src/building-layout.mjs';
 import {BUILDING_INTERIORS} from '../../src/building-interiors.mjs';
 import {buildingBoxes,destinationStart,parseDestination} from '../../src/building-navigation.mjs';
-import {duplexForUnit} from '../../src/building-duplexes.mjs';
+import {duplexForUnit,duplexOnFloor,duplexStair} from '../../src/building-duplexes.mjs';
 import {HOUSE,normalizeHomeSettings} from '../../src/home-model.mjs';
 import {ue} from './geometry.mjs';
 import * as T from 'three';
@@ -24,6 +24,7 @@ const polyBounds=poly=>{
   const xs=poly.map(p=>p[0]),zs=poly.map(p=>p[1]);
   return {minX:Math.min(...xs),maxX:Math.max(...xs),minZ:Math.min(...zs),maxZ:Math.max(...zs)};
 };
+const rectOf=([a,b])=>boundsOf(polyBounds([a,b]));
 const uePoint=([x,z],y=0)=>ue(new T.Vector3(x,y,z));
 
 export function districtMembers(){
@@ -137,6 +138,8 @@ export function tourManifest(){
   const floors=[];
   for(let level=0;level<BUILDING.levels;level++){
     const he=level?`קומה ${level}`:'קומת קרקע';
+    const stair=BUILDING_INTERIORS.floors[level].stairs;
+    const duplex=duplexOnFloor(level),privateStair=duplexStair(duplex);
     floors.push({
       level,
       he,
@@ -144,7 +147,21 @@ export function tourManifest(){
       units:floorUnits(level),
       lifts:floorLifts(level),
       blocks:floorBlocks(level),
-      domains:floorDomains(level)
+      domains:floorDomains(level),
+      stair:stair?{rect:rectOf(stair.rect),source:stair.rect}:null,
+      duplex:privateStair?{
+        unit:duplex.unit,
+        entryFloor:duplex.entryFloor,
+        upperFloor:duplex.upperFloor,
+        longFlight:rectOf(privateStair.longFlightRect),
+        shortFlight:rectOf(privateStair.shortFlightRect),
+        cornerLanding:rectOf(privateStair.cornerLandingRect),
+        source:{
+          longFlight:privateStair.longFlightRect,
+          shortFlight:privateStair.shortFlightRect,
+          cornerLanding:privateStair.cornerLandingRect
+        }
+      }:null
     });
   }
   const destinations=[];

@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 7"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 8"
 
 
 def current_assets():
@@ -181,6 +181,12 @@ def verify_assets():
     studio = json.loads((DATA / "studio.json").read_text(encoding="utf-8"))
     require(studio.get("format") == "KitchenSimStudio" and studio.get("overlays") and studio.get("rooms"),
             "Studio overlay/finish manifest missing")
+    require(studio.get("yard", {}).get("defaults", {}).get("shed") and studio.get("yard", {}).get("fenceRuns"),
+            "Yard editor defaults missing from studio.json")
+    require(len(studio.get("cameras", {}).get("defaults", [])) == 3 and studio.get("cameras", {}).get("targets"),
+            "Security camera planner data missing from studio.json")
+    require(studio.get("kitchenSheet", {}).get("long") and studio.get("kitchenSheet", {}).get("short"),
+            "Kitchen plan/elevation sheet data missing from studio.json")
     print(f"studio overlays: {len(studio['overlays'])} points, {len(studio['rooms'])} rooms")
 
     for scene in ("kitchen", "home", "building"):
@@ -190,6 +196,14 @@ def verify_assets():
         actions = verify_actions(manifest)
         if scene == "home":
             check_walk(manifest, actions)
+            require(any(block.get("yard") == "shed" for block in manifest["walk"]["blocks"]),
+                    "Home walk plan needs shed collision tags")
+            require(any(part.get("yard") == "shed" for part in manifest["sections"]),
+                    "Home bake needs shed-tagged parts for the yard editor")
+            require(any(part.get("yard") == "pergola" for part in manifest["sections"]),
+                    "Home bake needs pergola-tagged parts for the yard editor")
+            require(any(part.get("yard") == "fence" for part in manifest["sections"]),
+                    "Home bake needs fence-tagged parts for the yard editor")
         if scene == "building":
             tour = manifest.get("tour") or {}
             district = manifest.get("district") or tour.get("district") or []
@@ -215,6 +229,10 @@ def verify_assets():
                     "Building tour needs interactive door actions")
             require(any(f.get("map", {}).get("walls") for f in tour["floors"]),
                     "Tour map geometry missing")
+            require(all(f.get("stair") for f in tour["floors"]),
+                    "Common stair rectangles missing from the tour")
+            require(tour["floors"][5].get("duplex") and tour["floors"][6].get("duplex"),
+                    "Duplex private stair missing on floors 5 and 6")
             print(f"building tour: {len(district)} buildings, {units} unit slots, "
                   f"{sum(len(f.get('blocks', [])) for f in tour['floors'])} walk blocks")
         if scene == "kitchen":

@@ -1,3 +1,22 @@
+# Kitchen Sim • Unreal yard / cameras / sheets / stairs • 2026-12-30
+
+## Released source
+
+- Branch `cursor/unreal-yard-cameras-stairs-b27a`, stacked on PR #33 (`cursor/unreal-parity-followup-b27a`).
+- Asset pipeline revision **8**: yard-tagged home parts and collision, `studio.json` yard/camera/kitchen-sheet metadata, tour stair and duplex rectangles.
+- Native UI: חצר (shed/pergola/fence), מצלמות (C1/C2/C3), kitchen plan/elevation sheets, continuous common-stair and duplex-32 height. Version **1.0.4 / 186**.
+- Hebrew fonts remain `EFontLoadingPolicy::LazyLoad`. Web app untouched.
+
+## Verification
+
+- Source committed before checks. Assets and tests follow in the next update.
+
+## Remaining work
+
+- Run tour tests, `build.py --verify`, `test_build.py`, `npm test`, Clean zip.
+- UE 5.9 Windows package if a worker is connected.
+
+---
 # Kitchen Sim • Unreal parity follow-up (doors / map / studio) • 2026-12-30
 
 ## Released source

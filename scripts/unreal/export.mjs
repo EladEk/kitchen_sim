@@ -120,7 +120,8 @@ function describe(id) {
 // Source (x,z) metres become Unreal (-z,x) centimetres.
 function walkPlan(boxes) {
   const bounds=b=>[-b.maxZ*100,b.minX*100,-b.minZ*100,b.maxX*100];
-  const fixed=boxes.map(b=>({bounds:bounds(b),action:b.doorId?'door:'+b.doorId:b.shedDoor?'garden-shed:door':''}));
+  const yardOf=b=>b.shedWall||b.shedDoor||b.shedShelf||b.shedApplianceId?'shed':b.pergolaPostId?'pergola':'';
+  const fixed=boxes.map(b=>({bounds:bounds(b),action:b.doorId?'door:'+b.doorId:b.shedDoor?'garden-shed:door':'',yard:yardOf(b)}));
   const open=collisionBoxes(DOORS.map(d=>d.id),true,['patio']);
   for(const b of open){
     if(b.doorId)fixed.push({bounds:bounds(b),action:''}); // fixed half of the slider
@@ -208,4 +209,4 @@ await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 7\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 8\n');
