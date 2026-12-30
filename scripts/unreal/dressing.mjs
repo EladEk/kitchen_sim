@@ -22,9 +22,9 @@ export function dressIsland(root) {
   const turn=(points,m,x,y,d)=>mesh(new T.LatheGeometry(points.map(p=>new T.Vector2(...p)),48),m,x,y,d);
   for (const x of [mid-.76,mid,mid+.76]) {
     const bottom=1.825;
-    const h=ROOM.height/1000-bottom-.16;
-    mesh(new T.CylinderGeometry(.0028,.0028,h,8),charcoal,x,2.6-h/2,z);
-    mesh(new T.CylinderGeometry(.06,.06,.024,28),charcoal,x,2.588,z);
+    const ceiling=ROOM.height/1000,h=ceiling-bottom-.16;
+    mesh(new T.CylinderGeometry(.0028,.0028,h,8),charcoal,x,ceiling-h/2,z);
+    mesh(new T.CylinderGeometry(.06,.06,.024,28),charcoal,x,ceiling-.012,z);
     turn([[.009,.18],[.023,.18],[.023,.14],[.059,.132],[.094,.116],[.126,.087],[.147,.046],[.154,.003],[.152,0]],charcoal,x,bottom,z);
     turn([[.152,.002],[.144,.04],[.121,.08],[.092,.105],[.052,.12],[.009,.12]],ivory,x,bottom,z);
     mesh(new T.TorusGeometry(.152,.002,8,48),bronze,x,bottom,z).rotation.x=Math.PI/2;

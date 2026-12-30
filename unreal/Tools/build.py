@@ -18,6 +18,12 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 2"
+
+
+def current_assets():
+    marker = DATA / "version.txt"
+    return marker.is_file() and marker.read_text(encoding="utf-8").strip() == ASSET_VERSION
 
 
 def run(*args, cwd=PROJECT):
@@ -68,7 +74,7 @@ def check_walk(manifest, actions):
 def verify_assets():
     info = json.loads(UPROJECT.read_text(encoding="utf-8"))
     require(info["EngineAssociation"] == "5.9", "Project is not targeting Unreal Engine 5.9")
-    require((DATA / "version.txt").read_text(encoding="utf-8").strip() == "Kitchen Sim UE5.9 • geometry 1",
+    require(current_assets(),
             "Bake incomplete or incompatible. Rebuild with --refresh")
     scans = json.loads((ART / "scans.json").read_text(encoding="utf-8"))
     require(scans, "Missing furniture materials")
@@ -191,7 +197,7 @@ def main():
     if args.plan:
         print("Source preparation -> verify meshes -> UE 5.9 editor build -> PBR materials -> Android Turnkey -> ASTC APK")
         return
-    if args.refresh or not (DATA / "version.txt").exists():
+    if args.refresh or not current_assets():
         bake()
     verify_assets()
     if not args.verify:

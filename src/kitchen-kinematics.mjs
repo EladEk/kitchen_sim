@@ -1,3 +1,4 @@
+import {hingeTravel} from './kitchen-return.mjs';
 import {Vector3} from 'three';
 import {getOpening,normalizeOpenParts} from './openings.mjs';
 import {getModule} from './model.mjs';
@@ -12,7 +13,7 @@ export function createKitchenKinematics(openingObjects,initialSettings){
    if(opening.type==='door'){
     if(key==='oven-door'){axis='x';angle=Math.PI*.46;}
     else if(module.type==='dishwasher'){axis='x';angle=Math.PI*.47;}
-    else{axis='y';const front=object.children.find(o=>['hinged-front','fridge-door'].includes(o.userData.part));angle=(front?.position.x<0?1:-1)*Math.PI*(front?.userData.part==='fridge-door'?.42:.43);}
+    else{axis='y';const front=object.children.find(o=>['hinged-front','fridge-door'].includes(o.userData.part));angle=(front?.position.x<0?1:-1)*hingeTravel(id,front?.userData.part==='fridge-door');}
    }else if(key==='lift-up'){
     if(object.userData.part==='HL-lift-arm'){axis='x';angle=-.6;}else delta.set(0,.38,.12);
    }else if(key==='mixer-lift')delta.set(0,.51,.4);

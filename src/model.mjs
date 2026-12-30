@@ -1,8 +1,9 @@
+import {TALL_RUN} from './kitchen-return.mjs';
 import {solarDefaults} from './solar-lighting.mjs';
 import {FINISH_SCHEDULE_VERSION} from './home-finish-schedule.mjs';
-// All dimensions in millimetres, transcribed from Anise order 167968, 15.10.2026.
+// Millimetres. Base drawing 167968, with the owner’s revised tall cabinet elevation.
 // x follows the 5450 wall; z follows the 3300 return; y is height.
-export const ROOM = { long: 5450, short: 3300, height: 2600, depth: 590, counterDepth: 620, plinth: 120, body: 754, worktop: 912, upperBottom: 1500, upperHeight: 900, upperDepth: 320 };
+export const ROOM = { long: 5450, short: 3300, height: TALL_RUN.ceiling, depth: 590, counterDepth: 620, plinth: TALL_RUN.plinth, body: 754, worktop: 912, upperBottom: 1500, upperHeight: 900, upperDepth: 320 };
 export const LONG = [
  { id:'corner', name:'Corner return', he:'פינה', w:660, type:'corner' },
  { id:'drawers-90', name:'Three-drawer cabinet', he:'שלוש מגירות', w:900, type:'drawers' },
@@ -15,12 +16,12 @@ export const LONG = [
  { id:'oven', name:'Oven tower', he:'מגדל תנור', w:600, type:'oven' }
 ].map((m,i,a)=>({...m,x:a.slice(0,i).reduce((n,c)=>n+c.w,0),wall:'long',h:m.type==='oven'?2400:874,d:590}));
 export const SHORT = [
- { id:'fridge', name:'Refrigerator niche', he:'נישת מקרר', w:1040, type:'fridge' },
- { id:'pantry', name:'Full-height pantry · Touch doors', he:'מזווה גבוה · דלתות Touch', w:600, type:'pantry', doors:2, defaultShelves:5, hinge:'left' },
+ { id:'fridge', name:'Refrigerator niche', he:'נישת מקרר', w:1040, type:'fridge', bayWidth:TALL_RUN.fridgeWidth },
+ { id:'pantry', name:'Full-height pantry · Touch doors', he:'מזווה גבוה · דלתות Touch', w:600, type:'pantry', doors:2, internalDrawers:TALL_RUN.pantryDrawers, hinge:'left' },
  { id:'drawers-60', name:'Three-drawer cabinet', he:'שלוש מגירות', w:600, type:'drawers' },
  { id:'mixer', name:'Mixer lift cabinet', he:'מנגנון הרמה למיקסר', w:400, type:'door', hinge:'left', mixerLift:true },
  { id:'corner-return', name:'Corner return', he:'פינה', w:660, type:'corner' }
-].map((m,i,a)=>({...m,z:ROOM.short-a.slice(0,i+1).reduce((n,c)=>n+c.w,0),wall:'short',h:['fridge','pantry'].includes(m.type)?2400:874,d:590}));
+].map((m,i,a)=>({...m,z:ROOM.short-a.slice(0,i+1).reduce((n,c)=>n+c.w,0),wall:'short',h:['fridge','pantry'].includes(m.type)?TALL_RUN.ceiling:874,d:590}));
 export const UPPERS = [480,1000,900,900,480].map((w,i,a)=>({id:'upper-'+i,name:'Touch upper cabinet',he:'ארון עליון Touch',w,x:1090+a.slice(0,i).reduce((n,c)=>n+c,0),wall:'long',type:'upper',h:900,d:320,doors:w>600?2:1,shelves:2,hinge:i===0||i===4?'right':'left'}));
 export const ISLAND = { x:2180, z:1600, width:2440, depth:900, baseWidth:2400, baseDepth:590, height:912, xSource:'Estimated from the scaled countertop drawing', zSource:'Estimated from the scaled countertop drawing' };
 export const ISLAND_UNITS = [400,1000,1000].map((w,i,a)=>({id:'island-'+i,name:i===0?'Island · three wire baskets':'Island · three drawers',he:i===0?'אי · שלוש סלסלות רשת':'אי · שלוש מגירות',w,x:ISLAND.x+20+a.slice(0,i).reduce((n,c)=>n+c,0),wall:'island',type:i===0?'baskets':'drawers',h:754,d:590,baskets:i===0?3:0,hinge:'left'}));

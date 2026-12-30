@@ -14,6 +14,7 @@ import {buildBuildingContext} from '../../src/building-scene.js';
 import {BUILDING_CENTER} from '../../src/building-layout.mjs';
 import {normalizeHomeSettings,ROOMS,DOORS,WINDOWS,ALL_HOME_PARTS,FURNITURE,
   PLOT,HOUSE,PUBLIC_ENTRY,ENTRANCE_SERVICES,polygonBounds,collisionBoxes,clearStandingPosition} from '../../src/home-model.mjs';
+import {TALL_RUN} from '../../src/kitchen-return.mjs';
 import {DEFAULTS,ROOM,ISLAND,MATERIALS,STONES,getModule} from '../../src/model.mjs';
 import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
@@ -82,7 +83,7 @@ async function kitchen() {
   const motions=captureMotion(model.group,model.openingObjects,
     ()=>model.updateKinematics({openParts:OPENING_IDS}),()=>model.updateKinematics({openParts:[]}));
   const info={
-    room:ROOM,island:ISLAND,lamps:lamps(model.group),
+    room:ROOM,tallRun:TALL_RUN,island:ISLAND,lamps:lamps(model.group),
     paints:swatches(MATERIALS),stones:swatches(STONES),
     actions:OPENINGS.map(o=>({id:o.id,label:getModule(o.cabinetId).he+' · '+o.he,needs:o.requires})),
     views:[
@@ -164,4 +165,4 @@ await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 2\n');

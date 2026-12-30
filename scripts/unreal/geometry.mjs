@@ -46,7 +46,7 @@ function materialInfo(m,o,scene) {
   } else if (surface==='plaster'||tag.architecturalRole==='ceiling') family='plaster';
   else if (surface==='wood'||surface==='terrace') family='wood';
   else if (scene==='kitchen' && tag.architecturalInterior && surface==='paint') {
-    role=o.userData.id?.startsWith('upper-')?'upper':'base';
+    role=o.userData.finishGroup || (o.userData.id?.startsWith('upper-')?'upper':'base');
     roughness=.37;
   } else if (part==='fridge-door') {roughness=.27;metallic=.84;}
   else if (part==='cooktop-glass'||part==='oven-door') {roughness=.105;metallic=.28;}

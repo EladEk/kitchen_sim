@@ -14,6 +14,7 @@ import {KITCHEN_LIGHTING_POINTS} from './kitchen-lighting.mjs';
 import * as THREE from 'three';
 import {INTERIOR_WHITE} from './interior-finish.mjs';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {TALL_RUN as R,hingeTravel} from './kitchen-return.mjs';
 import { ROOM,LONG,SHORT,UPPERS,ISLAND,ISLAND_UNITS,WINDOW,MATERIALS,STONES } from './model.mjs';
 import {ORDER} from './specifications.mjs';
 import {getOpening,normalizeOpenParts} from './openings.mjs';
@@ -29,7 +30,6 @@ import {createVegasSink,vegasCutoutPath} from './sink.js';
 import {createVeredKitchenTap} from './kitchen-tap.js';
 import {applyKitchenVisibility,cabinetVisibility,objectVisible,opaqueMesh} from './kitchen-visibility.mjs';
 import {createKitchenHvac} from './kitchen-hvac.js';
-import {HVAC_PROFILE} from './hvac-profile.mjs';
 const M=0.001;
 export function createKitchen(settings){
  const group=new THREE.Group(); const picks=[];const resources=[];const moduleGroups=new Map();const openingObjects=new Map();
@@ -51,11 +51,11 @@ export function createKitchen(settings){
  for(let z=tileOrigin;z<3600;z+=tileStep){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.2,-.002,z*M),new THREE.Vector3(5.7,-.002,z*M)]);resources.push(geo);group.add(new THREE.Line(geo,tileLine));}
  }
  floorMesh.userData.navigationSurface=true;
- const visualCeiling=HVAC_PROFILE.top/M;
+ const visualCeiling=ROOM.height;
  // Keep the orbit view open while the assumed room ceiling blocks overhead
  // sunlight. Transparent glass, rather than the open roof, admits daylight.
  const ceilingMaterial=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,transparent:true,opacity:0});resources.push(ceilingMaterial);
- const solarCeiling=box(ROOM.long/2,ROOM.height+15,ROOM.short/2,ROOM.long,30,ROOM.short,ceilingMaterial);solarCeiling.userData.part='solar-ceiling-occluder';
+ const solarCeiling=box(ROOM.long/2,visualCeiling+15,ROOM.short/2,ROOM.long,30,ROOM.short,ceilingMaterial);solarCeiling.userData.part='solar-ceiling-occluder';
  box(-75,visualCeiling/2,1650,150,visualCeiling,3450,wall);
  const hole=WINDOW;
  box(hole.x/2,visualCeiling/2,-75,hole.x,visualCeiling,150,wall);
@@ -90,9 +90,11 @@ export function createKitchen(settings){
   return object;
  }
  function part(mesh,kind){mesh.userData.part=kind;return mesh;}
- function shell(parent,w,y,h,depth=590,zStart=0,material=interior,openTop=false){
-  part(box(9,y+h/2,zStart+depth/2,18,h,depth,material,null,parent),'carcass-side');
-  part(box(w-9,y+h/2,zStart+depth/2,18,h,depth,material,null,parent),'carcass-side');
+ function shell(parent,w,y,h,depth=590,zStart=0,material=interior,openTop=false,finishGroup=null){
+  for(const x of [9,w-9]){
+   const side=part(box(x,y+h/2,zStart+depth/2,18,h,depth,finishGroup?{upper,base}[finishGroup]:material,null,parent),'carcass-side');
+   if(finishGroup)side.userData.finishGroup=finishGroup;
+  }
   box(w/2,y+9,zStart+depth/2,w-36,18,depth,material,null,parent);
   if(!openTop)box(w/2,y+h-9,zStart+depth/2,w-36,18,depth,material,null,parent);else for(const zz of [zStart+14,zStart+depth-14])box(w/2,y+h-9,zz,w-36,18,28,material,null,parent);
   box(w/2,y+h/2,zStart+4,w-36,h-36,8,material,null,parent);
@@ -119,8 +121,9 @@ export function createKitchen(settings){
   return trayGroup;
  }
  function door(parent,w,y,h,side,isOpen,material,id,xOffset=0,key='door'){
-  const pivot=new THREE.Group();pivot.position.set((xOffset+(side==='right'?w:0))*M,y*M,(ROOM.depth+10)*M);pivot.rotation.y=isOpen?(side==='right'?1:-1)*Math.PI*.43:0;parent.add(pivot);
+  const pivot=new THREE.Group();pivot.position.set((xOffset+(side==='right'?w:0))*M,y*M,(ROOM.depth+10)*M);pivot.rotation.y=isOpen?(side==='right'?1:-1)*hingeTravel(id+':'+key):0;parent.add(pivot);
   const front=box((side==='right'?-1:1)*w/2,h/2,0,w-4,h-4,18,material,id,pivot,true);part(front,'hinged-front');
+  if(id==='fridge'&&key.startsWith('upper-door-'))front.userData.finishGroup='upper';
   {const outline=box((side==='right'?-1:1)*w/2,h/2,11,w-4,h-4,2,selection,null,pivot);outline.userData={activeOpening:`${id}:${key}`,sceneUi:true,part:'opening-selection-outline'};outline.visible=settings.activePart===`${id}:${key}`;outline.castShadow=false;}
   for(const cy of [Math.min(90,h*.18),h-Math.min(90,h*.18)]){
    const hinge=box((side==='right'?-1:1)*20,cy,-14,35,45,12,steel,null,pivot);part(hinge,'soft-close-hinge');
@@ -146,9 +149,17 @@ export function createKitchen(settings){
    if(isOpen){for(const dx of [-90,75]){cylinder(w/2+dx,y+155,320+dz,32,205,mat('#839070'),parent);cylinder(w/2+dx,y+285,320+dz,11,70,metal,parent);}}
    face(w/2,y+h/2,w,h,z+dz,'pullout-front','front');markOpening(box(w/2,y+h-16,z+12+dz,w-40,6,6,recess,null,parent),id,'front');
   }else if(type==='pantry'){
-   // The order gives five ORIGINAL shelves; the final drawer allocation is unresolved.
-   for(let i=1;i<=module.defaultShelves;i++)shelf(parent,w,y+i*h/(module.defaultShelves+1));
-   door(parent,w,y,1540,module.hinge,opened(id,'lower-door'),material,id,0,'lower-door');door(parent,w,y+1540,h-1540,module.hinge,opened(id,'upper-door'),material,id,0,'upper-door');
+   // Four deep pull-outs behind the lower leaf. Their pitch is illustrative.
+   const drawerZone=1400,pitch=drawerZone/module.internalDrawers;
+   for(let i=0;i<module.internalDrawers;i++){
+    const key='internal-'+i;
+    tray(parent,w,y+32+i*pitch,pitch-56,opened(id,key)?300:0,false,i,[id,key]);
+   }
+   shelf(parent,w,y+drawerZone+16);
+   shelf(parent,w,R.split);
+   upperShelves(parent,w);
+   door(parent,w,y,R.split-y,module.hinge,opened(id,'lower-door'),material,id,0,'lower-door');
+   door(parent,w,R.split,R.upperHeight,module.hinge,opened(id,'upper-door'),material,id,0,'upper-door');
   }else if(type==='oven'){
    const lowerH=754/2;
    for(let i=0;i<2;i++){const key=`lower-drawer-${i}`,dz=opened(id,key)?280:0;tray(parent,w,120+i*lowerH+18,lowerH-42,dz,false,i,[id,key]);face(w/2,120+(i+.5)*lowerH,w,lowerH,z+dz,'drawer-front',key);markOpening(box(w/2,120+(i+1)*lowerH-16,z+15+dz,w-42,6,6,recess,null,parent),id,key);}
@@ -185,6 +196,14 @@ export function createKitchen(settings){
    }else shelf(parent,w,y+h/2);
   }
  }
+ function upperShelves(parent,w){
+  for(const fraction of [1/3,2/3])shelf(parent,w,R.split+fraction*R.upperHeight);
+ }
+ function ceilingClosure(parent,m,finish){
+  const cap=part(box(m.w/2,R.top+R.closure/2,R.sideDepth/2,m.w,R.closure,R.sideDepth,
+    finish==='upper'?upper:base,m.id,parent),'ceiling-closure');
+  cap.userData.finishGroup=finish;
+ }
  function cabinet(m){
   if(m.type==='corner'||m.type==='panel')return;
   const p=new THREE.Group();p.userData.cabinetId=m.id;moduleGroups.set(m.id,p);
@@ -192,21 +211,43 @@ export function createKitchen(settings){
   group.add(p);
   if(m.type==='fridge'){
    const white=mat('#dce1d8'),fridgeMetal=mat('#b6b8b1',{metalness:.65,roughness:.4});
-   box(18,1260,340,36,2280,680,base,m.id,p);box(m.w-18,1260,340,36,2280,680,base,m.id,p);
-   shell(p,m.w-60,150,1650,620,0,white);
-   for(let i=0;i<4;i++)box(m.w/2,580+i*300,330,m.w-110,12,530,mat('#b8ccbf',{transparent:true,opacity:.55,roughness:.2}),null,p);
-   for(let i=0;i<2;i++){const bin=new THREE.Group();bin.position.x=(30+i*(m.w-60)/2)*M;p.add(bin);tray(bin,(m.w-60)/2,180,180,opened(m.id,`bin-${i}`)?250:0,false,i,[m.id,`bin-${i}`]);}
+   // The 1040 mm station contains a 1020 mm clear bay and its side trim.
+   // Centre the appliance in that bay and keep its original 1800 mm height.
+   const bay=m.bayWidth,appliance=new THREE.Group();
+   appliance.position.x=(bay-m.w)*.5*M;p.add(appliance);
+   const liner=new THREE.Group();liner.position.x=30*M;appliance.add(liner);
+   shell(liner,m.w-60,150,1650,620,0,white);
+   for(let i=0;i<4;i++)box(m.w/2,580+i*300,330,m.w-110,12,530,mat('#b8ccbf',{transparent:true,opacity:.55,roughness:.2}),null,appliance);
+   for(let i=0;i<2;i++){const bin=new THREE.Group();bin.position.x=(30+i*(m.w-60)/2)*M;appliance.add(bin);tray(bin,(m.w-60)/2,180,180,opened(m.id,`bin-${i}`)?250:0,false,i,[m.id,`bin-${i}`]);}
    for(let i=0;i<2;i++){
-    const w=(m.w-80)/2,side=i?'right':'left',pivot=new THREE.Group();pivot.position.set((i?m.w-40:40)*M,.15,.64);const doorKey=i?'door-right':'door-left';pivot.rotation.y=opened(m.id,doorKey)?(i?1:-1)*Math.PI*.42:0;p.add(pivot);
+    const w=(m.w-80)/2,side=i?'right':'left',pivot=new THREE.Group();pivot.position.set((i?m.w-40:40)*M,.15,.64);const doorKey=i?'door-right':'door-left';pivot.rotation.y=opened(m.id,doorKey)?(i?1:-1)*Math.PI*.42:0;appliance.add(pivot);
     part(box((i?-1:1)*w/2,825,0,w-5,1650,40,fridgeMetal,m.id,pivot,true),'fridge-door');box((i?-1:1)*(w-15),890,29,9,880,12,metal,null,pivot,true);
     for(let j=0;j<3;j++)box((i?-1:1)*w/2,400+j*360,-52,w-55,65,90,white,null,pivot);markOpening(pivot,m.id,doorKey);
    }
-   box(m.w/2,110,635,m.w-65,125,30,plinth,null,p);for(let i=0;i<4;i++)box(m.w/2,74+i*20,654,m.w-95,4,5,recess,null,p);
-   shell(p,m.w,1800,600,590);for(let i=0;i<2;i++)door(p,m.w/2,1800,600,i?'right':'left',opened(m.id,i?'upper-door-right':'upper-door-left'),upper,m.id,i*m.w/2,i?'upper-door-right':'upper-door-left');
+   box(m.w/2,110,635,m.w-65,125,30,plinth,null,appliance);for(let i=0;i<4;i++)box(m.w/2,74+i*20,654,m.w-95,4,5,recess,null,appliance);
+   part(box(bay+R.trim/2,(R.plinth+R.clearHeight)/2,R.sideDepth/2,R.trim,
+    R.clearHeight-R.plinth,R.sideDepth,base,m.id,p),'fridge-divider');
+   const trim=part(box(bay/2,R.split-R.trim/2,R.sideDepth-R.trimDepth/2,bay,R.trim,
+    R.trimDepth,upper,m.id,p),'fridge-underside-trim');
+   trim.userData.finishGroup='upper';
+   shell(p,bay,R.split,R.upperHeight,m.d,0,interior,false,'upper');
+   upperShelves(p,bay);
+   for(const [i,side] of ['left','right'].entries()){
+    const key='upper-door-'+side;
+    door(p,bay/2,R.split,R.upperHeight,side,opened(m.id,key),upper,m.id,i*bay/2,key);
+   }
+   const edge=part(box(bay+(m.w-bay)/2,R.split+R.upperHeight/2,R.sideDepth/2,m.w-bay,
+    R.upperHeight,R.sideDepth,upper,m.id,p),'fridge-upper-edge');
+   edge.userData.finishGroup='upper';
+   ceilingClosure(p,m,'upper');
    return;
   }
-  const tall=['oven','pantry'].includes(m.type),bodyH=tall?2280:754;
-  if(m.type==='dishwasher')shell(p,m.w,0,874,570,0,steel);else shell(p,m.w,120,bodyH,590,0,interior,['sink','hob'].includes(m.type));
+  const bodyH=m.type==='pantry'?R.body:m.type==='oven'?2280:754;
+  if(m.type==='pantry'){
+   shell(p,m.w,R.plinth,bodyH,m.d,0,interior,false,'base');
+   ceilingClosure(p,m,'base');
+  }else if(m.type==='dishwasher')shell(p,m.w,0,874,570,0,steel);
+  else shell(p,m.w,120,bodyH,590,0,interior,['sink','hob'].includes(m.type));
   if(m.type!=='dishwasher')box(m.w/2,60,270,m.w-2,120,510,plinth,null,p);
   front(m,p,m.w,bodyH,120,m.type,base,m.id);
  }

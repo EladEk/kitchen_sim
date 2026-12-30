@@ -3,6 +3,7 @@ import {SvgElectricalCallouts,selectSvgElectricalPoint} from './ElectricalCallou
 import {cabinetSvgStyle,electricalLabelsVisible} from './kitchen-visibility.mjs';
 import {KITCHEN_ELECTRICAL_POINTS,KITCHEN_SERVICE_POINTS,KITCHEN_WATER_POINTS,kitchenElectricalElevation} from './kitchen-electrical.mjs';
 import {LONG,SHORT,UPPERS,ISLAND,ISLAND_UNITS,ROOM,WINDOW,MATERIALS,STONES} from './model.mjs';
+import {TALL_RUN as R} from './kitchen-return.mjs';
 import {HOB,HOOD,appliancePlacement} from './appliances.mjs';
 import {KITCHEN_SINK as SINK} from './kitchen-sink.mjs';
 import {KitchenElectricalPlan,KitchenElectricalElevation} from './KitchenElectrical.jsx';
@@ -34,27 +35,46 @@ export function FloorPlan({settings,onSelect,onElectricalSelect,zoom=1,calloutBo
  </svg>{!settings.cleanView&&settings.showElectrical&&electricalLabelsVisible(settings)&&<SvgElectricalCallouts svgRef={svgRef} points={KITCHEN_SERVICE_POINTS.filter(p=>!p.water||settings.showWater!==false)} positions={positions} selectedId={settings.selectedElectricalId} lang={settings.lang} onSelect={onElectricalSelect} zoom={zoom} bounds={calloutBounds}/>}</div>;
 }
 export function Elevation({settings,onSelect,onElectricalSelect,wall='long',zoom=1,calloutBounds={top:8,bottom:8}}){
- const svgRef=useRef(),positions=[...kitchenElectricalElevation(wall),...KITCHEN_WATER_POINTS.filter(p=>p.wall===wall&&settings.showWater!==false).map(point=>({point,x:point.position[0]*1000,y:2600-point.height*1000}))];
+ const svgRef=useRef(),positions=[...kitchenElectricalElevation(wall),...KITCHEN_WATER_POINTS.filter(p=>p.wall===wall&&settings.showWater!==false).map(point=>({point,x:point.position[0]*1000,y:ROOM.height-point.height*1000}))];
  const b=MATERIALS.find(x=>x.id===settings.base)?.color,u=MATERIALS.find(x=>x.id===settings.upper)?.color,s=STONES.find(x=>x.id===settings.stone)?.color;const modules=wall==='long'?LONG:SHORT;const width=wall==='long'?5450:3300;
  const xFor=m=>wall==='long'?m.x:3300-m.z-m.w;
+ const above=mm=>ROOM.height-mm;
+ const tall=(m,x)=>{
+  const fridge=m.type==='fridge',bay=fridge?m.bayWidth:m.w,paint=fridge?u:b;
+  return <g key={m.id} data-tall-unit={m.id}>
+   <rect x={x} y="0" width={m.w} height={R.closure} fill={paint} stroke="#7d8377" strokeWidth="4"/>
+   <Unit m={m} x={x} y={above(R.top)} w={bay} h={R.upperHeight} fill={paint} selected={settings.selected} onSelect={onSelect}/>
+   {fridge?<><line x1={x+bay/2} x2={x+bay/2} y1={above(R.top)} y2={above(R.split)} stroke="#7d8377" strokeWidth="5"/>
+    <rect x={x+bay} y={above(R.top)} width={m.w-bay} height={R.body} fill={b} stroke="#7d8377" strokeWidth="4"/>
+    <rect x={x} y={above(R.split)} width={bay} height={R.trim} fill={u} stroke="#7d8377" strokeWidth="3"/>
+    <rect x={x+(bay-980)/2} y={above(1800)} width="980" height="1650" fill="#b4b9b0" stroke="#7d8377" strokeWidth="6"/>
+    <line x1={x+bay/2} x2={x+bay/2} y1={above(1800)} y2={above(150)} stroke="#657265" strokeWidth="10"/>
+    {[3,5,7].map(n=><line key={n} x1={x+50} x2={x+bay-50} y1={above(n*10)} y2={above(n*10)} stroke="#6c7669" strokeWidth="8"/>)}
+   </>:<Unit m={m} x={x} y={above(R.split)} w={m.w} h={R.split-R.plinth} fill={b} selected={settings.selected} onSelect={onSelect} label={settings.labels?(settings.lang==='he'?m.he:'Pantry'):null}/>}
+  </g>;
+ };
  const h=settings.lang==='he';
  const fit=appliancePlacement();
  const face=(m,x,y,w,hh,type)=>{const parts=['drawers','hob'].includes(type)?3:type==='sink'?2:1;return <g key={m.id}><Unit m={m} x={x} y={y} w={w} h={hh} fill={b} selected={settings.selected} onSelect={onSelect}/>{Array.from({length:parts-1},(_,i)=>type==='sink'?<line key={i} x1={x+w/2} x2={x+w/2} y1={y} y2={y+hh} stroke="#7d8377" strokeWidth="5"/>:<line key={i} x1={x} x2={x+w} y1={y+hh*(i===0?.25:.625)} y2={y+hh*(i===0?.25:.625)} stroke="#7d8377" strokeWidth="5"/>)}{settings.labels&&<text x={x+w/2} y={y+hh/2} textAnchor="middle" style={{...textStyle,fontSize:50}}>{h?m.he:m.type==='sink'?'Sink':m.type==='hob'?'Cooktop':m.type==='dishwasher'?'Dishwasher':m.type==='oven'?'Oven':m.type==='pantry'?'Pantry':m.type==='fridge'?'Fridge':''}</text>}</g>;};
- return <div className="electrical-plan-wrap"><svg ref={svgRef} onClickCapture={e=>settings.showElectrical&&selectSvgElectricalPoint(svgRef.current,positions,e,onElectricalSelect)} className="architectural-plan elevation" viewBox={`-500 -500 ${width+1000} 3550`} style={{transform:`scale(${zoom})`}} aria-label={`${wall} wall elevation to scale`}><path d={`M-150 2600H${width+150}`} stroke="#7c8678" strokeWidth="12"/><rect x="0" y="0" width={width} height="2600" fill="#e7e5dc"/>
- <g className="kitchen-elevation-furnishings" style={cabinetSvgStyle(settings)}>{modules.filter(m=>m.type!=='panel').map(m=>{const x=xFor(m);return <g key={m.id}>
- {m.type==='fridge'?<><rect x={x} y="200" width="1040" height="600" fill={u} stroke="#7d8377" strokeWidth="6"/><rect x={x+25} y="810" width="990" height="1650" fill="#b4b9b0" stroke="#7d8377" strokeWidth="6"/><path d={`M${x+520} 820V2440`} stroke="#657265" strokeWidth="10"/><path d={`M${x+60} 2500H${x+980}m-920 20h920m-920 20h920`} stroke="#6c7669" strokeWidth="8"/></>:face(m,x,2600-m.h,m.w,m.h-120,m.type)}
+ return <div className="electrical-plan-wrap"><svg ref={svgRef} onClickCapture={e=>settings.showElectrical&&selectSvgElectricalPoint(svgRef.current,positions,e,onElectricalSelect)} className="architectural-plan elevation" viewBox={`-500 -500 ${width+1000} ${ROOM.height+950}`} style={{transform:`scale(${zoom})`}} aria-label={`${wall} wall elevation to scale`}><path d={`M-150 ${ROOM.height}H${width+150}`} stroke="#7c8678" strokeWidth="12"/><rect x="0" y="0" width={width} height={ROOM.height} fill="#e7e5dc"/>
+ <g className="kitchen-elevation-furnishings" style={cabinetSvgStyle(settings)}>
+ {modules.filter(m=>['fridge','pantry'].includes(m.type)).map(m=>tall(m,xFor(m)))}
+ {/* Fixed elevations on the original 2600 mm sheet are registered to the floor. */}
+ <g transform={`translate(0 ${ROOM.height-2600})`}>
+ {modules.filter(m=>!['panel','fridge','pantry'].includes(m.type)).map(m=>{const x=xFor(m);return <g key={m.id}>
+ {face(m,x,2600-m.h,m.w,m.h-120,m.type)}
  {m.type==='oven'&&<><path d={`M${x} 732h600M${x} 1726h600M${x} 2103h600`} fill="none" stroke="#7d8377" strokeWidth="5"/><rect x={x+18} y="1132" width={m.w-36} height="594" fill="#29332d" stroke="#6c7568" strokeWidth="5"/><rect x={x+45} y="1240" width={m.w-90} height="370" fill="#4c5850"/><rect x={x+65} y="1210" width={m.w-130} height="16" fill="#a4a99e"/></>}
- {m.type==='pantry'&&<line x1={x} x2={x+m.w} y1="940" y2="940" stroke="#7d8377" strokeWidth="5"/>}
  {m.type==='hob'&&<rect x={x+(m.w-HOB.width)/2} y={2600-fit.hobTop} width={HOB.width} height={HOB.glassHeight} fill="#29332d"/>}
  {m.type==='sink'&&<path d={`M${x+350} 1695V1450q0,-65 65,-65t65,65v25`} fill="none" stroke="#586b5a" strokeWidth="15"/>}
  </g>;})}
- {wall==='long'?<><rect x="0" y="1688" width="4850" height="38" fill={s} stroke="#7d8377" strokeWidth="4"/>{UPPERS.map(m=><g key={m.id}><Unit m={m} x={m.x} y="200" w={m.w} h="900" fill={u} selected={settings.selected} onSelect={onSelect}/>{m.doors===2&&<line x1={m.x+m.w/2} x2={m.x+m.w/2} y1="200" y2="1100" stroke="#7d8377" strokeWidth="5"/>}</g>)}<g onClick={()=>onSelect?.(HOOD.cabinetId)}><rect x={fit.hoodX-HOOD.width/2} y="1100" width={HOOD.width} height={HOOD.trimHeight} fill="#a5ada8" stroke="#64766b" strokeWidth="4"/>{[-300,300].map(dx=><rect key={dx} x={fit.hoodX+dx-17} y="1120" width="34" height="6" fill="#faf2d8"/>)}</g><rect x={fit.hobX-HOB.width/2} y={2600-fit.hobTop} width={HOB.width} height={HOB.glassHeight} fill="#29332d"/><rect x="1090" width="3760" height="200" fill="#dedfd5"/></>:<rect x="1640" y="1688" width="1660" height="38" fill={s} stroke="#7d8377" strokeWidth="4"/>}
- <rect x="0" y="2480" width={width} height="120" fill="#a1a6a1"/>
+ {wall==='long'?<><rect x="0" y="1688" width="4850" height="38" fill={s} stroke="#7d8377" strokeWidth="4"/>{UPPERS.map(m=><g key={m.id}><Unit m={m} x={m.x} y="200" w={m.w} h="900" fill={u} selected={settings.selected} onSelect={onSelect}/>{m.doors===2&&<line x1={m.x+m.w/2} x2={m.x+m.w/2} y1="200" y2="1100" stroke="#7d8377" strokeWidth="5"/>}</g>)}<g onClick={()=>onSelect?.(HOOD.cabinetId)}><rect x={fit.hoodX-HOOD.width/2} y="1100" width={HOOD.width} height={HOOD.trimHeight} fill="#a5ada8" stroke="#64766b" strokeWidth="4"/>{[-300,300].map(dx=><rect key={dx} x={fit.hoodX+dx-17} y="1120" width="34" height="6" fill="#faf2d8"/>)}</g><rect x={fit.hobX-HOB.width/2} y={2600-fit.hobTop} width={HOB.width} height={HOB.glassHeight} fill="#29332d"/><rect x="1090" y={2600-ROOM.height} width="3760" height={ROOM.height-2400} fill="#dedfd5"/></>:<rect x="1640" y="1688" width="1660" height="38" fill={s} stroke="#7d8377" strokeWidth="4"/>}
+ </g>
+ <rect x="0" y={above(ROOM.plinth)} width={width} height={ROOM.plinth} fill="#a1a6a1"/>
  </g>
  {wall==='long'&&<><g data-kitchen-window="elevation"><rect x={WINDOW.x} y={ROOM.height-WINDOW.sill-WINDOW.height} width={WINDOW.width} height={WINDOW.height} fill="#bfd2c4" stroke="#343d3d" strokeWidth="15"/><line x1={WINDOW.x+WINDOW.width/2} x2={WINDOW.x+WINDOW.width/2} y1={ROOM.height-WINDOW.sill-WINDOW.height} y2={ROOM.height-WINDOW.sill} stroke="#343d3d" strokeWidth="10"/></g></>}
- <Dim x1={0} y1={-240} x2={width} y2={-240} label={`${width.toLocaleString('en-US')} mm`}/><Dim x1={-270} y1={0} x2={-270} y2={2600} vertical label="2,600 mm"/>
- {modules.filter(m=>m.w>30).map(m=><Dim key={m.id} x1={xFor(m)} y1={2810} x2={xFor(m)+m.w} y2={2810} label={String(m.w)} small/>)}
+ <Dim x1={0} y1={-240} x2={width} y2={-240} label={`${width.toLocaleString('en-US')} mm`}/><Dim x1={-270} y1={0} x2={-270} y2={ROOM.height} vertical label={`${ROOM.height.toLocaleString('en-US')} mm`}/>
+ {modules.filter(m=>m.w>30).map(m=><Dim key={m.id} x1={xFor(m)} y1={ROOM.height+210} x2={xFor(m)+(m.bayWidth||m.w)} y2={ROOM.height+210} label={String(m.bayWidth||m.w)} small/>)}
  <KitchenElectricalElevation settings={settings} wall={wall} onSelect={onElectricalSelect}/>
- {settings.showElectrical&&settings.selectedElectricalId==='electrical-K09'&&wall==='long'&&(()=>{const p=KITCHEN_ELECTRICAL_POINTS.find(p=>p.label==='K09'),a=p.observedPosition,b=p.position;return <g className="electrical-relocation-guide" aria-label={h?'מיקום מקורי והעברה מוצעת של K09':'K09 original and proposed position'}><title>{h?'K09: העברה מוצעת לדופן תא הקלפה; המקור נשאר בצילום':'K09: proposed move to lift-up-compartment side; photo evidence unchanged'}</title><line x1={a[0]*1000} y1={2600-a[1]*1000} x2={b[0]*1000} y2={2600-b[1]*1000} stroke="#aa7638" strokeWidth="13" strokeDasharray="40 22"/><circle data-role="observed-origin" cx={a[0]*1000} cy={2600-a[1]*1000} r="85" fill="#ffffffb0" stroke="#776849" strokeWidth="12" strokeDasharray="25 15"/></g>;})()}
+ {settings.showElectrical&&settings.selectedElectricalId==='electrical-K09'&&wall==='long'&&(()=>{const p=KITCHEN_ELECTRICAL_POINTS.find(p=>p.label==='K09'),a=p.observedPosition,b=p.position;return <g className="electrical-relocation-guide" aria-label={h?'מיקום מקורי והעברה מוצעת של K09':'K09 original and proposed position'}><title>{h?'K09: העברה מוצעת לדופן תא הקלפה; המקור נשאר בצילום':'K09: proposed move to lift-up-compartment side; photo evidence unchanged'}</title><line x1={a[0]*1000} y1={above(a[1]*1000)} x2={b[0]*1000} y2={above(b[1]*1000)} stroke="#aa7638" strokeWidth="13" strokeDasharray="40 22"/><circle data-role="observed-origin" cx={a[0]*1000} cy={above(a[1]*1000)} r="85" fill="#ffffffb0" stroke="#776849" strokeWidth="12" strokeDasharray="25 15"/></g>;})()}
  </svg>{!settings.cleanView&&settings.showElectrical&&electricalLabelsVisible(settings)&&<SvgElectricalCallouts svgRef={svgRef} points={positions.map(p=>p.point)} positions={positions} selectedId={settings.selectedElectricalId} lang={settings.lang} onSelect={onElectricalSelect} zoom={zoom} bounds={calloutBounds}/>}</div>;
 }

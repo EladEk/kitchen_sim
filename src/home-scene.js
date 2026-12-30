@@ -45,6 +45,7 @@ import {createCeramicBowl,createSkyToilet} from './sanitary-fixtures.js';
 import {createVeredKitchenTap} from './kitchen-tap.js';
 import {roomHasOrderedCladding} from './home-finish-schedule.mjs';
 import {buildElectricalPoints,buildWaterPoints} from './home-electrical-scene.js';
+import {TALL_RUN as R} from './kitchen-return.mjs';
 import {LONG,SHORT,UPPERS,ISLAND,ISLAND_UNITS,MATERIALS,STONES,DEFAULTS} from './model.mjs';
 
 export function createHomeScene(settings,{mode='overview',selectedRoom='living',kitchenSettings=DEFAULTS,context=true,daylight=true}={}){
@@ -65,14 +66,35 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
  }
  function cylinder(x,y,z,r,h,material,parent=group,data=null){const g=new THREE.CylinderGeometry(r,r,h,32);metricSurfaceUVs(g,[x,y,z]);resources.push(g);const m=new THREE.Mesh(g,material);m.position.set(x,y,z);m.castShadow=true;if(data)m.userData={...data};parent.add(m);if(data?.action)picks.push(m);return m;}
  function sphere(x,y,z,r,material,parent=group,scale=[1,1,1]){const g=new THREE.SphereGeometry(r,16,10);metricSurfaceUVs(g,[x,y,z]);resources.push(g);const m=new THREE.Mesh(g,material);m.position.set(x,y,z);m.scale.set(...scale);parent.add(m);m.castShadow=true;return m;}
- function floor(poly,material,y=0,parent=group,data=null){const shape=new THREE.Shape();poly.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();const g=new THREE.ShapeGeometry(shape);g.rotateX(Math.PI/2);metricSurfaceUVs(g);resources.push(g);const m=new THREE.Mesh(g,material);m.material.side=THREE.DoubleSide;m.position.y=y;m.receiveShadow=true;if(data)m.userData={...data};parent.add(m);if(data?.action)picks.push(m);return m;}
+ function floor(poly,material,y=0,parent=group,data=null,cutout=null){
+  const shape=new THREE.Shape(poly.map(([x,z])=>new THREE.Vector2(x,z)));
+  if(cutout)shape.holes.push(new THREE.Path(cutout.map(([x,z])=>new THREE.Vector2(x,z))));
+  shape.closePath();const g=new THREE.ShapeGeometry(shape);g.rotateX(Math.PI/2);metricSurfaceUVs(g);resources.push(g);const m=new THREE.Mesh(g,material);m.material.side=THREE.DoubleSide;m.position.y=y;m.receiveShadow=true;if(data)m.userData={...data};parent.add(m);if(data?.action)picks.push(m);return m;}
  function lines(points,color='#a4a293',opacity=.3,parent=group){const g=new THREE.BufferGeometry().setFromPoints(points.map(p=>new THREE.Vector3(...p)));resources.push(g);const m=new THREE.LineBasicMaterial({color,transparent:true,opacity});resources.push(m);parent.add(new THREE.LineSegments(g,m));}
  function plant(x,z,size=1,parent=group){const model=instantiateCompleteFurniture('plant',{w:.6*size,h:1.35*size,d:.64*size});model.position.set(x,0,z);parent.add(model);}
  function roomMaterial(id){const value=settings.rooms[id]||settings.rooms.living;return value?.wall==='ordered-mona'?INTERIOR_WHITE:HOME_FINISHES.find(f=>f.id===value?.wall)?.color||INTERIOR_WHITE;}
  const showerGlass=createArchitecturalGlass(resources,{mobile:settings.xr===true||globalThis.matchMedia?.('(pointer: coarse)').matches===true});
  const green=installLawnShading(surface('grass','#90a17b'));floor(PLOT,green,-.035);floor(PUBLIC_ENTRY,surface('cement','#b9b9af'),-.01);floor(HOUSE_OUTLINE,mat('#d8d3c5'),0);
- if(mode==='walk'){const ceiling=floor(HOUSE_OUTLINE,ceilingFinish,HOUSE.height);ceiling.material.side=THREE.FrontSide;ceiling.castShadow=true;ceiling.userData.part='illustrative-ceiling';}
- else if(!settings.cutaway){const m=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,transparent:true,opacity:0});resources.push(m);const ceiling=floor(HOUSE_OUTLINE,m,HOUSE.height);ceiling.castShadow=true;ceiling.userData.part='solar-ceiling-occluder';}
+ // Keep the apartment datum outside the kitchen. The surveyed kitchen
+ // ceiling is 30 mm higher, so the top trim must not pass through the roof.
+ if(mode==='walk'||!settings.cutaway){
+  const visible=mode==='walk',poly=ROOMS.find(r=>r.id==='kitchen').polygon,top=R.ceiling/1000;
+  const finish=visible?ceilingFinish:new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,transparent:true,opacity:0});
+  if(!visible)resources.push(finish);
+  const main=floor(HOUSE_OUTLINE,finish,HOUSE.height,group,null,poly);
+  const kitchen=floor(poly,finish,top);
+  if(visible)finish.side=THREE.FrontSide;
+  for(const item of [main,kitchen]){
+   item.castShadow=true;
+   item.userData.part=visible?'illustrative-ceiling':'solar-ceiling-occluder';
+  }
+  kitchen.userData.roomId='kitchen';
+  for(let i=0;i<poly.length;i++){
+   const [x,z]=poly[i],[x2,z2]=poly[(i+1)%poly.length];
+   box((x+x2)/2,(top+HOUSE.height)/2,(z+z2)/2,Math.abs(x-x2)||.004,
+    top-HOUSE.height,Math.abs(z-z2)||.004,finish,group,{part:'kitchen-ceiling-return'});
+  }
+ }
 
  function roomFloor(room,poly,parent,data){
   const f=FLOOR_FINISHES.find(f=>f.id===settings.rooms[room.id]?.floor)||FLOOR_FINISHES[0],kind=f.id==='oak'?'wood':f.id==='ordered-wet'?'cement':f.id==='ordered-terrace'?'terrace':'porcelain',m=floor(poly,surface(kind,f.color,{productId:f.productId}),.008,parent,data);m.userData.navigationSurface=true;m.userData.floorFinish=f.id;m.userData.tile=f.tile||null;m.userData.productId=f.productId;
@@ -270,7 +292,30 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
   if(['drawers','hob'].includes(m.type))for(const y of [.32,.61])box(x,y,.604,w-.025,.006,.008,dark,kg);
   if(m.type==='oven')box(x,1.16,.606,.55,.58,.025,dark,kg,kitchenData);
  }
- for(const m of SHORT){if(m.type==='corner')continue;const h=['fridge','pantry'].includes(m.type)?2.4:.874;box(.3,h/2,(m.z+m.w/2)/1000,.6,h,m.w/1000-.006,m.type==='fridge'?steel:baseMat,kg,kitchenData);if(m.type==='fridge'){box(.61,1.1,(m.z+m.w/2)/1000,.02,1.5,.012,dark,kg,kitchenData);}}
+ for(const m of SHORT){
+  if(m.type==='corner')continue;
+  const z=(m.z+m.w/2)/1000,w=m.w/1000,h=m.h/1000;
+  if(m.type!=='fridge'&&m.type!=='pantry'){box(.3,h/2,z,.6,h,w-.006,baseMat,kg,kitchenData);continue;}
+  const fridge=m.type==='fridge',paint=fridge?upMat:baseMat;
+  const top=R.top/1000,split=R.split/1000,upper=R.upperHeight/1000;
+  const data=part=>({...kitchenData,part:m.type+'-'+part});
+  box(.305,(h+top)/2,z,.61,h-top,w,paint,kg,data('ceiling-closure'));
+  if(fridge){
+   const bay=m.bayWidth/1000,mid=z+(w-bay)/2,clear=R.clearHeight/1000;
+   box(.31,.975,mid,.62,1.65,.98,steel,kg,data('body'));
+   box(.64,.975,mid,.04,1.65,.012,dark,kg,kitchenData);
+   box(.305,(top+.12)/2,z-bay/2,.61,top-.12,w-bay,baseMat,kg,data('divider'));
+   box(.56,(split+clear)/2,mid,.1,split-clear,bay,paint,kg,data('underside-trim'));
+   box(.295,split+upper/2,mid,.59,upper,bay,paint,kg,data('upper-case'));
+   for(const sign of [-1,1])box(.6,split+upper/2,mid+sign*bay/4,.018,upper-.004,bay/2-.004,paint,kg,data('upper-front'),.002);
+  }else{
+   const foot=R.plinth/1000;
+   box(.295,(top+foot)/2,z,.59,top-foot,w,paint,kg,data('case'));
+   box(.27,foot/2,z,.51,foot,w-.002,dark,kg,data('plinth'));
+   for(const [lo,hi,key] of [[foot,split,'lower-front'],[split,top,'upper-front']])
+    box(.6,(lo+hi)/2,z,.018,hi-lo-.004,w-.004,paint,kg,data(key),.002);
+  }
+ }
  for(const m of UPPERS)box((m.x+m.w/2)/1000,1.95,.16,m.w/1000-.008,.9,.32,upMat,kg,kitchenData);
  box(3.88,.92,.31,.812,.012,.52,dark,kg,kitchenData);const kitchenTap=createVeredKitchenTap(resources);kitchenTap.position.set(1.91,.912,SINK.tapZ/1000);kitchenTap.traverse(o=>{if(o.isMesh){o.userData={...o.userData,...kitchenData};picks.push(o);}});kg.add(kitchenTap);
  box((ISLAND.x+1220)/1000,.45,(ISLAND.z+295)/1000,2.4,.874,.59,baseMat,kg,kitchenData);box((ISLAND.x+1220)/1000,.893,(ISLAND.z+450)/1000,2.44,.038,.9,topMat,kg,kitchenData);
