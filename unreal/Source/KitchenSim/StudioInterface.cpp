@@ -1,4 +1,4 @@
-#include "StudioPawn.h"
+﻿#include "StudioPawn.h"
 #include "StudioFonts.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Engine/GameViewportClient.h"
