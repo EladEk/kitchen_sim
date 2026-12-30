@@ -24,7 +24,8 @@ FVector Triple(const FValues& A, int32 Start = 0)
     return FVector(A[Start]->AsNumber(), A[Start+1]->AsNumber(), A[Start+2]->AsNumber());
 }
 
-FVector4 Rect(const FValues& A)
+// Named AsRect to avoid clashing with SlateCore's forward-declared ::Rect.
+FVector4 AsRect(const FValues& A)
 {
     return FVector4(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber());
 }
@@ -136,7 +137,7 @@ bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
             D.Yaw = B->GetNumberField(TEXT("yaw"));
             D.bPrimary = B->GetBoolField(TEXT("primary"));
             D.bMirror = B->HasField(TEXT("mirror")) && B->GetBoolField(TEXT("mirror"));
-            if (B->HasField(TEXT("footprint"))) D.Footprint = Rect(B->GetArrayField(TEXT("footprint")));
+            if (B->HasField(TEXT("footprint"))) D.Footprint = AsRect(B->GetArrayField(TEXT("footprint")));
         }
     }
     for (const auto& Value : Tour->GetArrayField(TEXT("floors")))
@@ -150,14 +151,14 @@ bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
         {
             const FObject Block = BlockValue->AsObject();
             FStudioBlock& Out = Floor.Blocks.AddDefaulted_GetRef();
-            Out.Bounds = Rect(Block->GetArrayField(TEXT("bounds")));
+            Out.Bounds = AsRect(Block->GetArrayField(TEXT("bounds")));
             Out.MinY = Block->HasField(TEXT("minY")) ? Block->GetNumberField(TEXT("minY")) : Floor.Elevation;
             Out.MaxY = Block->HasField(TEXT("maxY")) ? Block->GetNumberField(TEXT("maxY")) : Floor.Elevation + StoreyCm;
             const FString Action = Block->GetStringField(TEXT("action"));
             if (const int32* Slot = ActionIds.Find(Action)) Out.Action = *Slot;
         }
         for (const auto& Dom : F->GetArrayField(TEXT("domains")))
-            Floor.Domains.Add(Rect(Dom->AsArray()));
+            Floor.Domains.Add(AsRect(Dom->AsArray()));
         for (const auto& LiftValue : F->GetArrayField(TEXT("lifts")))
         {
             const FObject L = LiftValue->AsObject();
@@ -177,7 +178,7 @@ bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
             Unit.bDuplex = U->GetBoolField(TEXT("duplex"));
             Unit.Eye = Triple(U->GetArrayField(TEXT("eye")));
             Unit.Look = Triple(U->GetArrayField(TEXT("look")));
-            Unit.Bounds = Rect(U->GetArrayField(TEXT("bounds")));
+            Unit.Bounds = AsRect(U->GetArrayField(TEXT("bounds")));
             if (U->HasField(TEXT("polygon")))
             {
                 for (const auto& P : U->GetArrayField(TEXT("polygon")))
@@ -306,15 +307,15 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         if (!Root->HasField(TEXT("walk"))) return false;
         const FObject Plan = Root->GetObjectField(TEXT("walk"));
         Radius = Plan->GetNumberField(TEXT("radius"));
-        Plot = Rect(Plan->GetArrayField(TEXT("plot")));
-        Entry = Rect(Plan->GetArrayField(TEXT("entry")));
-        Outside = Rect(Plan->GetArrayField(TEXT("outside")));
+        Plot = AsRect(Plan->GetArrayField(TEXT("plot")));
+        Entry = AsRect(Plan->GetArrayField(TEXT("entry")));
+        Outside = AsRect(Plan->GetArrayField(TEXT("outside")));
         for (const auto& Value : Plan->GetArrayField(TEXT("blocks")))
         {
             const FObject Block = Value->AsObject();
             const int32* Slot = ActionIds.Find(Block->GetStringField(TEXT("action")));
             FStudioBlock Out;
-            Out.Bounds = Rect(Block->GetArrayField(TEXT("bounds")));
+            Out.Bounds = AsRect(Block->GetArrayField(TEXT("bounds")));
             Out.Action = Slot ? *Slot : INDEX_NONE;
             if (Block->HasField(TEXT("yard"))) Out.Yard = Block->GetStringField(TEXT("yard"));
             Blocks.Add(Out);
@@ -1036,9 +1037,9 @@ void FStudioScene::RefreshNamedLayouts()
     Files.Sort();
     for (const FString& File : Files)
     {
-        FStudioNamedLayout Entry{FPaths::GetBaseFilename(File), FurnitureScopeKey()};
-        if (SceneId==2) SavedLayouts.Add(Entry);
-        else PersonalVariants.Add(Entry);
+        FStudioNamedLayout Named{FPaths::GetBaseFilename(File), FurnitureScopeKey()};
+        if (SceneId==2) SavedLayouts.Add(Named);
+        else PersonalVariants.Add(Named);
         if (SavedLayouts.Num()+PersonalVariants.Num() >= 6) break;
     }
 }
@@ -1218,11 +1219,11 @@ FString FStudioScene::CapturePhoto()
 bool FStudioScene::SolarAim(FRotator& OutSun, float& OutIntensity, float& OutSky) const
 {
     // NOAA solar position at Ofakim, matching src/solar-lighting.mjs.
-    TArray<FString> Parts;
-    SolarDate.ParseIntoArray(Parts, TEXT("-"));
-    const int32 Year = Parts.Num()==3 ? FCString::Atoi(*Parts[0]) : 2026;
-    const int32 Month = Parts.Num()==3 ? FCString::Atoi(*Parts[1]) : 5;
-    const int32 Day = Parts.Num()==3 ? FCString::Atoi(*Parts[2]) : 15;
+    TArray<FString> DateParts;
+    SolarDate.ParseIntoArray(DateParts, TEXT("-"));
+    const int32 Year = DateParts.Num()==3 ? FCString::Atoi(*DateParts[0]) : 2026;
+    const int32 Month = DateParts.Num()==3 ? FCString::Atoi(*DateParts[1]) : 5;
+    const int32 Day = DateParts.Num()==3 ? FCString::Atoi(*DateParts[2]) : 15;
     const FDateTime Date(FMath::Clamp(Year,2000,2099), FMath::Clamp(Month,1,12), FMath::Clamp(Day,1,28));
     const int32 Doy = Date.GetDayOfYear();
     const int32 Days = FDateTime::DaysInYear(Date.GetYear());
@@ -1373,7 +1374,7 @@ void FStudioScene::ReadFloorStairs(const TSharedPtr<FJsonObject>& FloorJson, FSt
         if (Stair.IsValid() && Stair->HasField(TEXT("rect")))
         {
             Floor.bStair = true;
-            Floor.StairRect = Rect(Stair->GetArrayField(TEXT("rect")));
+            Floor.StairRect = AsRect(Stair->GetArrayField(TEXT("rect")));
         }
     }
     if (FloorJson->HasTypedField<EJson::Object>(TEXT("duplex")))
@@ -1385,9 +1386,9 @@ void FStudioScene::ReadFloorStairs(const TSharedPtr<FJsonObject>& FloorJson, FSt
             Floor.Duplex.Unit = D->GetIntegerField(TEXT("unit"));
             Floor.Duplex.EntryFloor = D->GetIntegerField(TEXT("entryFloor"));
             Floor.Duplex.UpperFloor = D->GetIntegerField(TEXT("upperFloor"));
-            Floor.Duplex.LongFlight = Rect(D->GetArrayField(TEXT("longFlight")));
-            Floor.Duplex.ShortFlight = Rect(D->GetArrayField(TEXT("shortFlight")));
-            Floor.Duplex.CornerLanding = Rect(D->GetArrayField(TEXT("cornerLanding")));
+            Floor.Duplex.LongFlight = AsRect(D->GetArrayField(TEXT("longFlight")));
+            Floor.Duplex.ShortFlight = AsRect(D->GetArrayField(TEXT("shortFlight")));
+            Floor.Duplex.CornerLanding = AsRect(D->GetArrayField(TEXT("cornerLanding")));
         }
     }
 }
@@ -1414,11 +1415,11 @@ bool FStudioScene::ApplyTourHeight(FVector& Eye)
         const FStudioDuplexStair& D = DuplexFloor->Duplex;
         const FVector4 Long = SourceRect(D.LongFlight);
         const FVector4 Short = SourceRect(D.ShortFlight);
-        const float Lower = D.EntryFloor, Upper = D.UpperFloor;
+        const float EntryLvl = D.EntryFloor, UpperLvl = D.UpperFloor;
         if (Contains(D.LongFlight, .035f))
         {
             const float T = FMath::Clamp((Long.W - P.Y) / FMath::Max(.01f, Long.W - Long.Y), 0.f, 1.f);
-            const float Y = (Lower + T * .75f) * StoreyCm;
+            const float Y = (EntryLvl + T * .75f) * StoreyCm;
             SetTourFloor(P.Y > Long.W - .08f ? D.EntryFloor : Floor->Level);
             TourFeetCm = Y;
             Eye.Z = Y + EyeHeightCm;
@@ -1426,7 +1427,7 @@ bool FStudioScene::ApplyTourHeight(FVector& Eye)
         }
         if (Contains(D.CornerLanding, .035f))
         {
-            const float Y = (Lower + .75f) * StoreyCm;
+            const float Y = (EntryLvl + .75f) * StoreyCm;
             TourFeetCm = Y;
             Eye.Z = Y + EyeHeightCm;
             return true;
@@ -1434,11 +1435,11 @@ bool FStudioScene::ApplyTourHeight(FVector& Eye)
         if (Contains(D.ShortFlight, .10f))
         {
             const float T = FMath::Clamp((Short.Z - P.X) / FMath::Max(.01f, Short.Z - Short.X), 0.f, 1.f);
-            const float Y = (Lower + .75f + T * .25f) * StoreyCm;
+            const float Y = (EntryLvl + .75f + T * .25f) * StoreyCm;
             SetTourFloor(P.X < Short.X + .08f ? D.UpperFloor : Floor->Level);
             TourFeetCm = Y;
             Eye.Z = Y + EyeHeightCm;
-            (void)Upper;
+            (void)UpperLvl;
             return true;
         }
     }
@@ -1510,21 +1511,21 @@ bool FStudioScene::LoadStudioExtras(const TSharedPtr<FJsonObject>& Root)
         ShedWallM = Yard->GetNumberField(TEXT("shedWall"));
         ShedDoorWidthM = Yard->GetNumberField(TEXT("shedDoorWidth"));
         FenceCurbM = Yard->GetNumberField(TEXT("fenceCurb"));
-        YardGarden = Rect(Yard->GetArrayField(TEXT("gardenBounds")));
-        YardChamber = Rect(Yard->GetArrayField(TEXT("chamber")));
-        YardSafeWindow = Rect(Yard->GetArrayField(TEXT("safeWindow")));
-        YardPorch = Rect(Yard->GetArrayField(TEXT("porch")));
-        YardCourt = Rect(Yard->GetArrayField(TEXT("court")));
+        YardGarden = AsRect(Yard->GetArrayField(TEXT("gardenBounds")));
+        YardChamber = AsRect(Yard->GetArrayField(TEXT("chamber")));
+        YardSafeWindow = AsRect(Yard->GetArrayField(TEXT("safeWindow")));
+        YardPorch = AsRect(Yard->GetArrayField(TEXT("porch")));
+        YardCourt = AsRect(Yard->GetArrayField(TEXT("court")));
         if (Yard->HasTypedField<EJson::Array>(TEXT("outdoorKitchen")))
-            YardKitchen = Rect(Yard->GetArrayField(TEXT("outdoorKitchen")));
+            YardKitchen = AsRect(Yard->GetArrayField(TEXT("outdoorKitchen")));
         YardPlot = ReadPoly(Yard->GetArrayField(TEXT("plot")));
         YardHouse = ReadPoly(Yard->GetArrayField(TEXT("house")));
         YardAc.Reset();
         for (const auto& Value : Yard->GetArrayField(TEXT("ac")))
         {
             const FObject Unit = Value->AsObject();
-            YardAc.Add(Rect(Unit->GetArrayField(TEXT("body"))));
-            YardAc.Add(Rect(Unit->GetArrayField(TEXT("front"))));
+            YardAc.Add(AsRect(Unit->GetArrayField(TEXT("body"))));
+            YardAc.Add(AsRect(Unit->GetArrayField(TEXT("front"))));
         }
         FenceRuns.Reset();
         for (const auto& Value : Yard->GetArrayField(TEXT("fenceRuns")))
