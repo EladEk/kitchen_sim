@@ -1,3 +1,22 @@
+# Kitchen Sim • Android Hebrew UI + clean white cabinets • 2026-12-30
+
+## Released source
+
+- Branch `cursor/android-hebrew-cabinets-19e1` on `main` (R182 Unreal Android tree). StoreVersion bumped to 183 / 1.0.1.
+- **Hebrew `????`:** Cause was missing glyphs in the default Slate Roboto font, not source encoding (UTF-8 `TEXT()` literals verified intact). Added OFL Noto Sans Hebrew under `unreal/Content/Fonts`, runtime Roboto+Hebrew composite font (`StudioFonts.cpp`), culture `he` with full shaping / RTL flow, `/utf-8` for MSVC, FontFace import in `MakeMaterials.py`, and `DirectoriesToAlwaysStageAsUFS=Fonts`.
+- **Dirty white cabinets:** Not lightmap UVs (`r.AllowStaticLighting=False`). Cause was strong blotchy baked vertex-colour AO (`lighting.mjs` × material `VertexColor.R`) plus heavy mobile SSAO on flat white `plain` fronts. Softened bake (shorter reach, finer cache, AO floor ≥0.9), lowered SSAO intensity/radius and default mobile AO quality. Asset marker → geometry revision 5.
+
+## Verification
+
+- Committed source before checks. Regenerated StudioData/SourceArt (`geometry 1 • revision 5`). `python3 unreal/Tools/build.py --verify` — Hebrew fonts staged, kitchen/home/building meshes OK, cabinet `base`/`upper` plain AO channel min 230/255. Four launcher unit tests OK. `npm test` 199/199.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-HebrewCabinets-Clean.zip` (82,445,432 bytes, SHA-256 `04ca8b0fccc4da57cf2eae9d6284d29d9a450d169971e2855b36a5633f5e9de0`) includes `Content/Fonts`, revision-5 StudioData and `StudioFonts.cpp`.
+- Unreal Engine 5.9 is not on this host: C++ compile, FontFace commandlet, cook, APK and on-device Hebrew/cabinet checks remain for a UE 5.9 machine (`Build-Android.bat --refresh` then full package).
+
+## Remaining work
+
+- On UE 5.9 + Android tools: `.\Build-Android.bat --refresh --verify` then `.\Build-Android.bat`. Install APK; confirm Hebrew tabs/buttons render and RTL; confirm white cabinets no longer look smudged under day light at Balanced/Ultra.
+
+---
 # Kitchen Sim • First Unreal Engine 5.9 Android build • 2026-12-30
 
 ## Released source
