@@ -30,15 +30,12 @@ TSharedRef<const FCompositeFont> KitchenComposite()
     const bool bHaveFaces = IFileManager::Get().FileExists(*Regular) && IFileManager::Get().FileExists(*Bold);
     if (bHaveFaces)
     {
-        const EFontLoadingPolicy Policy = EFontLoadingPolicy::Inline;
-        auto Face = [Policy](const FString& Path)
-        {
-            return FFontData(Path, EFontHinting::Default, Policy);
-        };
-
+        // UE 5.9 FTypefaceEntry takes a filename, not an FFontData object.
         FTypeface HebrewTypeface;
-        HebrewTypeface.Fonts.Add(FTypefaceEntry(TEXT("Regular"), Face(Regular)));
-        HebrewTypeface.Fonts.Add(FTypefaceEntry(TEXT("Bold"), Face(Bold)));
+        HebrewTypeface.Fonts.Add(FTypefaceEntry(
+            TEXT("Regular"), Regular, EFontHinting::Default, EFontLoadingPolicy::Inline));
+        HebrewTypeface.Fonts.Add(FTypefaceEntry(
+            TEXT("Bold"), Bold, EFontHinting::Default, EFontLoadingPolicy::Inline));
 
         FCompositeSubFont Hebrew;
         Hebrew.Typeface = HebrewTypeface;
