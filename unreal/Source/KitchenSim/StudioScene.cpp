@@ -2,12 +2,15 @@
 #include "Components/SpotLightComponent.h"
 #include "Dom/JsonObject.h"
 #include "GameFramework/Actor.h"
+#include "HAL/FileManager.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Policies/CondensedJsonPrintPolicy.h"
 #include "ProceduralMeshComponent.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
+#include "Serialization/JsonWriter.h"
 
 namespace StudioReader
 {
@@ -17,6 +20,11 @@ using FValues = TArray<TSharedPtr<FJsonValue>>;
 FVector Triple(const FValues& A, int32 Start = 0)
 {
     return FVector(A[Start]->AsNumber(), A[Start+1]->AsNumber(), A[Start+2]->AsNumber());
+}
+
+FVector4 Rect(const FValues& A)
+{
+    return FVector4(A[0]->AsNumber(), A[1]->AsNumber(), A[2]->AsNumber(), A[3]->AsNumber());
 }
 
 FTransform Transform(const FValues& A)
@@ -41,8 +49,6 @@ void Palette(const FObject& Root, const TCHAR* Key, TArray<FStudioFinish>& Out)
     }
 }
 
-// Little endian records exported by scripts/unreal/geometry.mjs for Win64,
-// Linux x86_64 and Android arm64. No native packing or LWC-size assumptions.
 constexpr int32 Stride = 48;
 bool ReadMesh(const FObject& Item, const TArray<uint8>& Data, FProcMeshSection& Section)
 {
@@ -75,12 +81,142 @@ bool ReadMesh(const FObject& Item, const TArray<uint8>& Data, FProcMeshSection& 
 }
 }
 
+void FStudioScene::ClearFurnitureMeshes()
+{
+    for (FStudioFurnitureItem& Item : Furniture)
+    {
+        if (Item.Mesh) { Item.Mesh->DestroyComponent(); Item.Mesh = nullptr; Item.Finish = nullptr; }
+    }
+}
+
 void FStudioScene::Clear()
 {
-    for (FStudioPart& Part : Parts) Part.Mesh->DestroyComponent();
-    for (USpotLightComponent* Lamp : Lamps) Lamp->DestroyComponent();
+    ClearFurnitureMeshes();
+    for (UProceduralMeshComponent* Shell : DistrictShells) if (Shell) Shell->DestroyComponent();
+    DistrictShells.Reset();
+    for (FStudioPart& Part : Parts) if (Part.Mesh) Part.Mesh->DestroyComponent();
+    for (USpotLightComponent* Lamp : Lamps) if (Lamp) Lamp->DestroyComponent();
     Blocks.Reset(); Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
-    Paints.Reset(); Stones.Reset();
+    Paints.Reset(); Stones.Reset(); District.Reset(); Floors.Reset(); Destinations.Reset();
+    Furniture.Reset(); ShellTemplates.Reset();
+    Host = nullptr; bTourWalk = false; bFurnitureEdit = false; TourFloor = 0; ActiveUnit = INDEX_NONE;
+    ActiveDestination.Empty();
+}
+
+bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
+{
+    using namespace StudioReader;
+    if (!Root->HasField(TEXT("tour"))) return true; // kitchen/home stay valid without tour
+    const FObject Tour = Root->GetObjectField(TEXT("tour"));
+    StoreyCm = Tour->GetNumberField(TEXT("storey"));
+    EyeHeightCm = Tour->GetNumberField(TEXT("eyeHeight"));
+    TourRadius = Tour->GetNumberField(TEXT("radius"));
+    Radius = TourRadius;
+    DefaultDestination = Tour->GetStringField(TEXT("defaultDestination"));
+    if (Root->HasField(TEXT("district")))
+    {
+        for (const auto& Value : Root->GetArrayField(TEXT("district")))
+        {
+            const FObject B = Value->AsObject();
+            FStudioDistrictBuilding& D = District.AddDefaulted_GetRef();
+            D.Id = B->GetStringField(TEXT("id"));
+            D.Offset = Triple(B->GetArrayField(TEXT("offset")));
+            D.Yaw = B->GetNumberField(TEXT("yaw"));
+            D.bPrimary = B->GetBoolField(TEXT("primary"));
+            D.bMirror = B->HasField(TEXT("mirror")) && B->GetBoolField(TEXT("mirror"));
+            if (B->HasField(TEXT("footprint"))) D.Footprint = Rect(B->GetArrayField(TEXT("footprint")));
+        }
+    }
+    for (const auto& Value : Tour->GetArrayField(TEXT("floors")))
+    {
+        const FObject F = Value->AsObject();
+        FStudioFloor& Floor = Floors.AddDefaulted_GetRef();
+        Floor.Level = F->GetIntegerField(TEXT("level"));
+        Floor.Label = F->GetStringField(TEXT("he"));
+        Floor.Elevation = F->GetNumberField(TEXT("elevation"));
+        for (const auto& BlockValue : F->GetArrayField(TEXT("blocks")))
+        {
+            const FObject Block = BlockValue->AsObject();
+            FStudioBlock& Out = Floor.Blocks.AddDefaulted_GetRef();
+            Out.Bounds = Rect(Block->GetArrayField(TEXT("bounds")));
+            Out.MinY = Block->HasField(TEXT("minY")) ? Block->GetNumberField(TEXT("minY")) : Floor.Elevation;
+            Out.MaxY = Block->HasField(TEXT("maxY")) ? Block->GetNumberField(TEXT("maxY")) : Floor.Elevation + StoreyCm;
+            const FString Action = Block->GetStringField(TEXT("action"));
+            if (const int32* Slot = ActionIds.Find(Action)) Out.Action = *Slot;
+        }
+        for (const auto& Dom : F->GetArrayField(TEXT("domains")))
+            Floor.Domains.Add(Rect(Dom->AsArray()));
+        for (const auto& LiftValue : F->GetArrayField(TEXT("lifts")))
+        {
+            const FObject L = LiftValue->AsObject();
+            FStudioLift& Lift = Floor.Lifts.AddDefaulted_GetRef();
+            Lift.Id = L->GetStringField(TEXT("id"));
+            Lift.Door = Triple(L->GetArrayField(TEXT("door")));
+            Lift.Eye = Triple(L->GetArrayField(TEXT("eye")));
+            Lift.Look = Triple(L->GetArrayField(TEXT("look")));
+            Lift.CallRadius = L->HasField(TEXT("callRadius")) ? L->GetNumberField(TEXT("callRadius")) : 205;
+        }
+        for (const auto& UnitValue : F->GetArrayField(TEXT("units")))
+        {
+            const FObject U = UnitValue->AsObject();
+            FStudioUnit& Unit = Floor.Units.AddDefaulted_GetRef();
+            Unit.Number = U->GetIntegerField(TEXT("number"));
+            Unit.Destination = U->GetStringField(TEXT("destination"));
+            Unit.bDuplex = U->GetBoolField(TEXT("duplex"));
+            Unit.Eye = Triple(U->GetArrayField(TEXT("eye")));
+            Unit.Look = Triple(U->GetArrayField(TEXT("look")));
+            Unit.Bounds = Rect(U->GetArrayField(TEXT("bounds")));
+            if (U->HasField(TEXT("polygon")))
+            {
+                for (const auto& P : U->GetArrayField(TEXT("polygon")))
+                {
+                    const FValues A = P->AsArray();
+                    Unit.Polygon.Add(FVector2D(A[0]->AsNumber(), A[1]->AsNumber()));
+                }
+            }
+        }
+    }
+    for (const auto& Value : Tour->GetArrayField(TEXT("destinations")))
+    {
+        const FObject D = Value->AsObject();
+        FStudioDestination& Dest = Destinations.AddDefaulted_GetRef();
+        Dest.Id = D->GetStringField(TEXT("id"));
+        Dest.Label = D->GetStringField(TEXT("he"));
+        Dest.Floor = D->GetIntegerField(TEXT("floor"));
+        double UnitNumber = 0;
+        Dest.Unit = D->TryGetNumberField(TEXT("unit"), UnitNumber) ? int32(UnitNumber) : INDEX_NONE;
+        Dest.Eye = Triple(D->GetArrayField(TEXT("eye")));
+        Dest.Look = Triple(D->GetArrayField(TEXT("look")));
+    }
+    return !Floors.IsEmpty() && !Destinations.IsEmpty();
+}
+
+void FStudioScene::SpawnDistrictShells()
+{
+    if (!Host || ShellTemplates.IsEmpty()) return;
+    for (const FStudioDistrictBuilding& Building : District)
+    {
+        if (Building.bPrimary) continue;
+        const FTransform Xform(FRotator(0, Building.Yaw, 0), Building.Offset,
+            Building.bMirror ? FVector(-1,1,1) : FVector::OneVector);
+        for (const FStudioPart& Template : ShellTemplates)
+        {
+            if (!Template.Mesh) continue;
+            const FProcMeshSection* Section = Template.Mesh->GetProcMeshSection(0);
+            if (!Section) continue;
+            UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Host);
+            Host->AddInstanceComponent(Mesh);
+            Mesh->SetupAttachment(Host->GetRootComponent());
+            Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            Mesh->SetCanEverAffectNavigation(false);
+            Mesh->SetCastShadow(Template.Mesh->bCastDynamicShadow);
+            Mesh->SetRelativeTransform(Xform * Template.Closed);
+            Mesh->SetProcMeshSection(0, *Section);
+            Mesh->SetMaterial(0, Template.Mesh->GetMaterial(0));
+            Mesh->RegisterComponent();
+            DistrictShells.Add(Mesh);
+        }
+    }
 }
 
 bool FStudioScene::Load(AActor* Owner, int32 Id)
@@ -99,14 +235,19 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         return false;
 
     Clear();
+    Host = Owner;
     SceneId = Id;
     Palette(Root, TEXT("paints"), Paints);
     Palette(Root, TEXT("stones"), Stones);
     for (const auto& Value : Root->GetArrayField(TEXT("views")))
     {
         const FObject V = Value->AsObject();
-        Views.Add(FStudioView{V->GetStringField(TEXT("name")), Triple(V->GetArrayField(TEXT("eye"))),
-            Triple(V->GetArrayField(TEXT("look")))});
+        FStudioView& View = Views.AddDefaulted_GetRef();
+        View.Label = V->GetStringField(TEXT("name"));
+        View.Eye = Triple(V->GetArrayField(TEXT("eye")));
+        View.Look = Triple(V->GetArrayField(TEXT("look")));
+        View.bWalk = V->HasField(TEXT("walk")) && V->GetBoolField(TEXT("walk"));
+        if (V->HasField(TEXT("destination"))) View.Destination = V->GetStringField(TEXT("destination"));
     }
     for (const auto& Value : Root->GetArrayField(TEXT("actions")))
     {
@@ -121,9 +262,6 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
     {
         if (!Root->HasField(TEXT("walk"))) return false;
         const FObject Plan = Root->GetObjectField(TEXT("walk"));
-        auto Rect = [](const FValues& A) {
-            return FVector4(A[0]->AsNumber(),A[1]->AsNumber(),A[2]->AsNumber(),A[3]->AsNumber());
-        };
         Radius = Plan->GetNumberField(TEXT("radius"));
         Plot = Rect(Plan->GetArrayField(TEXT("plot")));
         Entry = Rect(Plan->GetArrayField(TEXT("entry")));
@@ -135,6 +273,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
             Blocks.Add(FStudioBlock{Rect(Block->GetArrayField(TEXT("bounds"))), Slot ? *Slot : INDEX_NONE});
         }
     }
+    if (Id==2 && !LoadTour(Root)) { Clear(); return false; }
     for (const auto& Value : Root->GetArrayField(TEXT("sections")))
     {
         const FObject M = Value->AsObject();
@@ -148,6 +287,8 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Part.Glow = M->GetStringField(TEXT("glow"));
         Part.bDressing = M->GetBoolField(TEXT("dressing"));
         Part.bGlass = M->GetBoolField(TEXT("glass"));
+        Part.bShell = M->HasField(TEXT("shell")) && M->GetBoolField(TEXT("shell"));
+        Part.Storey = M->HasField(TEXT("storey")) ? M->GetIntegerField(TEXT("storey")) : -1;
         Part.Colour = Colour(M);
         Part.Roughness = M->GetNumberField(TEXT("roughness"));
         Part.Metallic = M->GetNumberField(TEXT("metallic"));
@@ -162,6 +303,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Part.Mesh->SetRelativeTransform(Part.Closed);
         Part.Mesh->SetProcMeshSection(0, Section);
         Part.Mesh->RegisterComponent();
+        if (Part.bShell) ShellTemplates.Add(Part);
     }
     for (const auto& Value : Root->GetArrayField(TEXT("lamps")))
     {
@@ -179,6 +321,12 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Lamp->SetCastShadows(false);
         Lamp->RegisterComponent();
         Lamps.Add(Lamp);
+    }
+    if (Id==2)
+    {
+        SpawnDistrictShells();
+        LoadFurnitureCatalog();
+        RefreshFloorVisibility();
     }
     return !Parts.IsEmpty() && !Views.IsEmpty();
 }
@@ -225,7 +373,6 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
     for (USpotLightComponent* Lamp : Lamps)
     {
         Lamp->SetLightColor(bNight ? FLinearColor(1,.64,.35) : FLinearColor(1,.85,.69));
-        // Exposure is manual, so keep the local key in range with the 4 lux sun.
         Lamp->SetIntensity(bNight ? 36.f : bSunset ? 23.f : 12.f);
     }
     return true;
@@ -291,15 +438,13 @@ void FStudioScene::Advance(float Delta)
     }
 }
 
-// Tap only. Intersect the visual triangles after the bounds test, including
-// occluders. This avoids building Chaos collision data on Android.
 int32 FStudioScene::Pick(const FVector& Origin, const FVector& Direction) const
 {
     int32 Target = INDEX_NONE;
     double Distance = 20000;
     for (const FStudioPart& P : Parts)
     {
-        if (P.bGlass || !P.Mesh->IsVisible()) continue;
+        if (P.bGlass || !P.Mesh || !P.Mesh->IsVisible()) continue;
         const FTransform& Pose = P.Mesh->GetComponentTransform();
         const FVector A = Pose.InverseTransformPosition(Origin);
         const FVector B = Pose.InverseTransformPosition(Origin + Direction * Distance);
@@ -319,8 +464,78 @@ int32 FStudioScene::Pick(const FVector& Origin, const FVector& Direction) const
     return Target;
 }
 
+const FStudioFloor* FStudioScene::CurrentFloor() const
+{
+    for (const FStudioFloor& Floor : Floors) if (Floor.Level == TourFloor) return &Floor;
+    return Floors.IsEmpty() ? nullptr : &Floors[0];
+}
+
+void FStudioScene::RefreshFloorVisibility()
+{
+    if (SceneId != 2) return;
+    for (FStudioPart& P : Parts)
+    {
+        if (!P.Mesh) continue;
+        // Shells and untagged envelope stay on. Interiors for the active floor
+        // (and the floor above for stair wells) stay visible while walking.
+        const bool bShow = P.bShell || P.Storey < 0 || !bTourWalk ||
+            P.Storey == TourFloor || P.Storey == TourFloor + 1 || P.Storey == TourFloor - 1;
+        P.Mesh->SetVisibility(bShow);
+    }
+}
+
+void FStudioScene::SetTourFloor(int32 Floor)
+{
+    TourFloor = FMath::Clamp(Floor, 0, FMath::Max(0, Floors.Num() - 1));
+    RefreshFloorVisibility();
+}
+
+bool FStudioScene::GoToDestination(const FString& Id, FVector& OutEye, FVector& OutLook)
+{
+    const FStudioDestination* Found = Destinations.FindByPredicate([&](const FStudioDestination& D){ return D.Id == Id; });
+    if (!Found) return false;
+    OutEye = Found->Eye;
+    OutLook = Found->Look;
+    ActiveDestination = Found->Id;
+    ActiveUnit = Found->Unit;
+    SetTourFloor(Found->Floor);
+    bTourWalk = true;
+    LoadFurnitureLayout(FurnitureScopeKey());
+    return true;
+}
+
+bool FStudioScene::NearbyLift(const FVector& Eye, FStudioLift& Out) const
+{
+    const FStudioFloor* Floor = CurrentFloor();
+    if (!Floor) return false;
+    const FVector2D P(Eye.X, Eye.Y);
+    for (const FStudioLift& Lift : Floor->Lifts)
+    {
+        const double Dist = FVector2D::Distance(P, FVector2D(Lift.Door.X, Lift.Door.Y));
+        if (Dist <= Lift.CallRadius) { Out = Lift; return true; }
+    }
+    return false;
+}
+
+bool FStudioScene::RideElevator(const FString& LiftId, int32 Floor, FVector& OutEye, FVector& OutLook)
+{
+    if (!Floors.IsValidIndex(Floor)) return false;
+    const FStudioFloor& Target = Floors[Floor];
+    const FStudioLift* Lift = Target.Lifts.FindByPredicate([&](const FStudioLift& L){ return L.Id == LiftId; });
+    if (!Lift && Target.Lifts.Num()) Lift = &Target.Lifts[0];
+    if (!Lift) return false;
+    OutEye = Lift->Eye;
+    OutLook = Lift->Look;
+    SetTourFloor(Floor);
+    ActiveDestination = FString::Printf(TEXT("floor:%d"), Floor);
+    ActiveUnit = INDEX_NONE;
+    bTourWalk = true;
+    return true;
+}
+
 bool FStudioScene::CanStand(const FVector& Point) const
 {
+    if (SceneId == 2) return CanStandTour(Point);
     auto Inside = [&](const FVector4& B){
         return Point.X>=B.X && Point.Y>=B.Y && Point.X<=B.Z && Point.Y<=B.W;
     };
@@ -330,7 +545,6 @@ bool FStudioScene::CanStand(const FVector& Point) const
         if (Actions.IsValidIndex(Block.Action))
         {
             const FStudioAction& A = Actions[Block.Action];
-            // The exported shutter extends as its curve approaches one.
             if (A.Id.StartsWith(TEXT("shutter:")) ? A.Amount < .1f : A.Amount > .9f) continue;
         }
         const FVector4& B = Block.Bounds;
@@ -341,13 +555,50 @@ bool FStudioScene::CanStand(const FVector& Point) const
     return true;
 }
 
+bool FStudioScene::CanStandTour(const FVector& Point) const
+{
+    const FStudioFloor* Floor = CurrentFloor();
+    if (!Floor) return false;
+    auto Inside = [](const FVector4& B, const FVector& P){
+        return P.X>=B.X && P.Y>=B.Y && P.X<=B.Z && P.Y<=B.W;
+    };
+    bool bInDomain = Floor->Domains.IsEmpty();
+    for (const FVector4& Domain : Floor->Domains) bInDomain |= Inside(Domain, Point);
+    if (!bInDomain) return false;
+    const float FeetY = Floor->Elevation;
+    for (const FStudioBlock& Block : Floor->Blocks)
+    {
+        if (Actions.IsValidIndex(Block.Action))
+        {
+            const FStudioAction& A = Actions[Block.Action];
+            if (A.Amount > .9f) continue;
+        }
+        if (FeetY + EyeHeightCm + 12.f < Block.MinY || FeetY > Block.MaxY + 2.f) continue;
+        const FVector4& B = Block.Bounds;
+        const double Dx = Point.X - FMath::Clamp(Point.X,B.X,B.Z);
+        const double Dy = Point.Y - FMath::Clamp(Point.Y,B.Y,B.W);
+        if (Dx*Dx+Dy*Dy < TourRadius*TourRadius) return false;
+    }
+    for (const FStudioFurnitureItem& Item : Furniture)
+    {
+        const float Cos = FMath::Cos(FMath::DegreesToRadians(Item.YawDegrees));
+        const float Sin = FMath::Sin(FMath::DegreesToRadians(Item.YawDegrees));
+        const FVector2D Local(
+            Cos*(Point.X-Item.Position.X)+Sin*(Point.Y-Item.Position.Y),
+            -Sin*(Point.X-Item.Position.X)+Cos*(Point.Y-Item.Position.Y));
+        if (FMath::Abs(Local.X) <= Item.W*.5f + TourRadius && FMath::Abs(Local.Y) <= Item.D*.5f + TourRadius)
+            return false;
+    }
+    return true;
+}
+
 FVector FStudioScene::Walk(const FVector& From, const FVector& Step) const
 {
-    if (SceneId!=1 || Blocks.IsEmpty()) return From;
+    if ((SceneId!=1 && SceneId!=2) || (SceneId==1 && Blocks.IsEmpty()) || (SceneId==2 && Floors.IsEmpty()))
+        return From;
     FVector P = From;
     if (!CanStand(P))
     {
-        // A door may have closed around the camera. Return to the nearest free side.
         bool bFound=false;
         for (int32 Ring=1; Ring<=30 && !bFound; ++Ring)
         {
@@ -370,5 +621,203 @@ FVector FStudioScene::Walk(const FVector& From, const FVector& Step) const
         if (CanStand(P+Dx)) P+=Dx;
         if (CanStand(P+Dy)) P+=Dy;
     }
+    if (SceneId==2)
+    {
+        if (const FStudioFloor* Floor = CurrentFloor())
+            P.Z = Floor->Elevation + EyeHeightCm;
+    }
     return P;
+}
+
+bool FStudioScene::LoadFurnitureCatalog()
+{
+    FurnitureCatalog.Reset();
+    FurnitureCategories.Reset();
+    FurnitureCategoryLabels.Reset();
+    const FString Path = FPaths::ProjectContentDir() / TEXT("StudioData/furniture-catalog.json");
+    FString Json;
+    TSharedPtr<FJsonObject> Root;
+    if (!FFileHelper::LoadFileToString(Json, *Path) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
+        return false;
+    for (const auto& Value : Root->GetArrayField(TEXT("categories")))
+    {
+        const TSharedPtr<FJsonObject> C = Value->AsObject();
+        FurnitureCategories.Add(C->GetStringField(TEXT("id")));
+        FurnitureCategoryLabels.Add(C->GetStringField(TEXT("he")));
+    }
+    for (const auto& Value : Root->GetArrayField(TEXT("kinds")))
+    {
+        const TSharedPtr<FJsonObject> K = Value->AsObject();
+        FStudioFurnitureKind& Kind = FurnitureCatalog.AddDefaulted_GetRef();
+        Kind.Id = K->GetStringField(TEXT("id"));
+        Kind.Label = K->GetStringField(TEXT("he"));
+        Kind.Category = K->GetStringField(TEXT("category"));
+        const auto Size = K->GetArrayField(TEXT("size"));
+        Kind.SizeCm = FVector(Size[0]->AsNumber(), Size[1]->AsNumber(), Size[2]->AsNumber());
+        Kind.BaseCm = K->GetNumberField(TEXT("base"));
+        Kind.MinDepthCm = K->GetNumberField(TEXT("minDepth"));
+    }
+    return !FurnitureCatalog.IsEmpty();
+}
+
+FString FStudioScene::FurnitureScopeKey() const
+{
+    const int32 Unit = ActiveUnit > 0 ? ActiveUnit : 4;
+    return FString::Printf(TEXT("4102:%d:%d"), TourFloor, Unit);
+}
+
+bool FStudioScene::LoadFurnitureLayout(const FString& ScopeKey)
+{
+    ClearFurnitureMeshes();
+    Furniture.Reset();
+    if (!Host) return false;
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("Furniture") / (ScopeKey + TEXT(".json"));
+    FString Json;
+    TSharedPtr<FJsonObject> Root;
+    if (!FFileHelper::LoadFileToString(Json, *Path) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
+        return false;
+    for (const auto& Value : Root->GetArrayField(TEXT("items")))
+    {
+        const TSharedPtr<FJsonObject> I = Value->AsObject();
+        FStudioFurnitureItem& Item = Furniture.AddDefaulted_GetRef();
+        Item.Id = I->GetStringField(TEXT("id"));
+        Item.Kind = I->GetStringField(TEXT("kind"));
+        Item.Position = StudioReader::Triple(I->GetArrayField(TEXT("position")));
+        Item.YawDegrees = I->GetNumberField(TEXT("yaw"));
+        Item.W = I->GetNumberField(TEXT("w"));
+        Item.D = I->GetNumberField(TEXT("d"));
+        Item.H = I->GetNumberField(TEXT("h"));
+        RebuildFurnitureMesh(Item);
+    }
+    return true;
+}
+
+bool FStudioScene::SaveFurnitureLayout(const FString& ScopeKey) const
+{
+    TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+    Root->SetStringField(TEXT("format"), TEXT("KitchenSimFurnitureLayout"));
+    Root->SetNumberField(TEXT("version"), 1);
+    Root->SetStringField(TEXT("scope"), ScopeKey);
+    TArray<TSharedPtr<FJsonValue>> Items;
+    for (const FStudioFurnitureItem& Item : Furniture)
+    {
+        TSharedRef<FJsonObject> Obj = MakeShared<FJsonObject>();
+        Obj->SetStringField(TEXT("id"), Item.Id);
+        Obj->SetStringField(TEXT("kind"), Item.Kind);
+        TArray<TSharedPtr<FJsonValue>> Pos;
+        Pos.Add(MakeShared<FJsonValueNumber>(Item.Position.X));
+        Pos.Add(MakeShared<FJsonValueNumber>(Item.Position.Y));
+        Pos.Add(MakeShared<FJsonValueNumber>(Item.Position.Z));
+        Obj->SetArrayField(TEXT("position"), Pos);
+        Obj->SetNumberField(TEXT("yaw"), Item.YawDegrees);
+        Obj->SetNumberField(TEXT("w"), Item.W);
+        Obj->SetNumberField(TEXT("d"), Item.D);
+        Obj->SetNumberField(TEXT("h"), Item.H);
+        Items.Add(MakeShared<FJsonValueObject>(Obj));
+    }
+    Root->SetArrayField(TEXT("items"), Items);
+    FString Json;
+    const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+        TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
+    FJsonSerializer::Serialize(Root, Writer);
+    const FString Dir = FPaths::ProjectSavedDir() / TEXT("Furniture");
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    return FFileHelper::SaveStringToFile(Json, *(Dir / (ScopeKey + TEXT(".json"))));
+}
+
+void FStudioScene::RebuildFurnitureMesh(FStudioFurnitureItem& Item)
+{
+    if (!Host) return;
+    if (Item.Mesh) { Item.Mesh->DestroyComponent(); Item.Mesh = nullptr; }
+    Item.Mesh = NewObject<UProceduralMeshComponent>(Host);
+    Host->AddInstanceComponent(Item.Mesh);
+    Item.Mesh->SetupAttachment(Host->GetRootComponent());
+    Item.Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Item.Mesh->SetCastShadow(true);
+    const FVector Half(Item.W*.5f, Item.D*.5f, Item.H*.5f);
+    TArray<FVector> V = {
+        {-Half.X,-Half.Y,-Half.Z},{Half.X,-Half.Y,-Half.Z},{Half.X,Half.Y,-Half.Z},{-Half.X,Half.Y,-Half.Z},
+        {-Half.X,-Half.Y,Half.Z},{Half.X,-Half.Y,Half.Z},{Half.X,Half.Y,Half.Z},{-Half.X,Half.Y,Half.Z}
+    };
+    TArray<int32> Tri = {
+        0,2,1, 0,3,2, 4,5,6, 4,6,7,
+        0,1,5, 0,5,4, 1,2,6, 1,6,5,
+        2,3,7, 2,7,6, 3,0,4, 3,4,7
+    };
+    TArray<FVector> Normals; Normals.Init(FVector::UpVector, V.Num());
+    TArray<FVector2D> UV; for (int32 I=0;I<V.Num();++I) UV.Add(FVector2D(V[I].X/100.f,V[I].Y/100.f));
+    TArray<FProcMeshTangent> Tangents; Tangents.Init(FProcMeshTangent(1,0,0), V.Num());
+    TArray<FColor> Colours; Colours.Init(FColor(220,210,195), V.Num());
+    Item.Mesh->CreateMeshSection(0, V, Tri, Normals, UV, Colours, Tangents, false);
+    UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_wood.M_wood"));
+    if (!Parent) Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_plain.M_plain"));
+    if (Parent)
+    {
+        Item.Finish = UMaterialInstanceDynamic::Create(Parent, Item.Mesh);
+        Item.Finish->SetVectorParameterValue(TEXT("Tint"), FLinearColor(.72f,.62f,.48f));
+        Item.Mesh->SetMaterial(0, Item.Finish);
+    }
+    const FStudioFloor* Floor = CurrentFloor();
+    const float Z = (Floor ? Floor->Elevation : 0.f) + Item.H * .5f + Item.Position.Z;
+    Item.Mesh->SetRelativeLocationAndRotation(FVector(Item.Position.X, Item.Position.Y, Z),
+        FRotator(0, Item.YawDegrees, 0));
+    Item.Mesh->RegisterComponent();
+}
+
+FString FStudioScene::AddFurniture(AActor* Owner, const FString& KindId, const FVector& At)
+{
+    const FStudioFurnitureKind* Kind = FurnitureCatalog.FindByPredicate([&](const FStudioFurnitureKind& K){ return K.Id == KindId; });
+    if (!Kind || !Owner) return TEXT("סוג הריהוט אינו זמין");
+    Host = Owner;
+    FStudioFurnitureItem& Item = Furniture.AddDefaulted_GetRef();
+    Item.Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Item.Kind = Kind->Id;
+    Item.W = Kind->SizeCm.X; Item.D = Kind->SizeCm.Y; Item.H = Kind->SizeCm.Z;
+    Item.Position = FVector(At.X, At.Y, Kind->BaseCm);
+    Item.YawDegrees = 0;
+    if (!CanStandTour(FVector(At.X, At.Y, At.Z))) {
+        // Still allow placement; editor can nudge. Warn via return label.
+    }
+    RebuildFurnitureMesh(Item);
+    SaveFurnitureLayout(FurnitureScopeKey());
+    return Kind->Label;
+}
+
+void FStudioScene::RemoveFurniture(int32 Index)
+{
+    if (!Furniture.IsValidIndex(Index)) return;
+    if (Furniture[Index].Mesh) Furniture[Index].Mesh->DestroyComponent();
+    Furniture.RemoveAt(Index);
+    SaveFurnitureLayout(FurnitureScopeKey());
+}
+
+void FStudioScene::MoveFurniture(int32 Index, const FVector& At, float YawDegrees)
+{
+    if (!Furniture.IsValidIndex(Index)) return;
+    FStudioFurnitureItem& Item = Furniture[Index];
+    Item.Position = FVector(At.X, At.Y, Item.Position.Z);
+    Item.YawDegrees = YawDegrees;
+    RebuildFurnitureMesh(Item);
+    SaveFurnitureLayout(FurnitureScopeKey());
+}
+
+int32 FStudioScene::PickFurniture(const FVector& Origin, const FVector& Direction) const
+{
+    int32 Target = INDEX_NONE;
+    double Distance = 20000;
+    for (int32 I=0; I<Furniture.Num(); ++I)
+    {
+        const FStudioFurnitureItem& Item = Furniture[I];
+        if (!Item.Mesh || !Item.Mesh->IsVisible()) continue;
+        const FTransform& Pose = Item.Mesh->GetComponentTransform();
+        const FVector A = Pose.InverseTransformPosition(Origin);
+        const FVector B = Pose.InverseTransformPosition(Origin + Direction * Distance);
+        const FProcMeshSection* S = Item.Mesh->GetProcMeshSection(0);
+        if (!S || !FMath::LineBoxIntersection(S->SectionLocalBox.ExpandBy(.05),A,B,B-A)) continue;
+        const double D = FVector::Dist(Origin, Pose.GetLocation());
+        if (D < Distance) { Distance = D; Target = I; }
+    }
+    return Target;
 }

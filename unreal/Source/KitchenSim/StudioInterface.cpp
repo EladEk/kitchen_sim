@@ -97,11 +97,18 @@ void AStudioPawn::DrawInterface()
     TSharedRef<SHorizontalBox> Top=SNew(SHorizontalBox);
     Top->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(15,0,22,0)
         [Label(TEXT("KITCHEN  /  SIM"),Gold,17)];
-    const TCHAR* Scenes[]={ TEXT("מטבח"),TEXT("דירה וגינה"),TEXT("בניין") };
+    const TCHAR* Scenes[]={ TEXT("מטבח"),TEXT("דירה וגינה"),TEXT("מתחם") };
     for (int32 I=0; I<3; ++I) Button(Top,Scenes[I],Studio.SceneId==I,[this,I]{
         if (I!=Studio.SceneId) ChooseScene(I);
         else {TakeView(0); Panel=0; DrawInterface();}
     });
+    if (Studio.SceneId==2 && bWalk)
+    {
+        Button(Top,TEXT("מעלית"),Panel==7,[this]{CallElevator();});
+        Button(Top,bShowMap?TEXT("סגור מפה"):TEXT("מפה"),bShowMap,[this]{
+            bShowMap=!bShowMap; DrawInterface();
+        });
+    }
     Button(Top,TEXT("מסך נקי"),false,[this]{bClean=true;DrawInterface();});
     Screen->AddSlot().VAlign(VAlign_Top).HAlign(HAlign_Center).Padding(18,14,18,0)[Plate(Top)];
 
@@ -178,14 +185,132 @@ void AStudioPawn::DrawInterface()
             TakeView(0,true); Studio.CloseAll(); Panel=0; DrawInterface();
         });
     }
+    if (Panel==6 && Studio.SceneId==2)
+    {
+        // Floor chips, then paged apartment destinations for that floor.
+        for (const FStudioFloor& Floor : Studio.Floors)
+        {
+            Button(Choices,Floor.Label,Studio.TourFloor==Floor.Level && ActionPage==0,[this,Level=Floor.Level]{
+                Studio.SetTourFloor(Level); ActionPage=1; DrawInterface();
+            });
+        }
+        if (ActionPage>0)
+        {
+            Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(10)];
+            TArray<const FStudioDestination*> Page;
+            for (const FStudioDestination& Dest : Studio.Destinations)
+                if (Dest.Floor==Studio.TourFloor) Page.Add(&Dest);
+            const int32 PageSize=4;
+            const int32 Pages=FMath::Max(1,FMath::DivideAndRoundUp(Page.Num(),PageSize));
+            const int32 PageIndex=FMath::Clamp(ActionPage-1,0,Pages-1);
+            if (Pages>1) Button(Choices,TEXT("הקודם"),false,[this,Pages,PageIndex]{
+                ActionPage=1+((PageIndex+Pages-1)%Pages); DrawInterface();
+            });
+            for (int32 I=PageSize*PageIndex; I<FMath::Min(Page.Num(),PageSize*(PageIndex+1)); ++I)
+            {
+                const FString Id=Page[I]->Id;
+                Button(Choices,Page[I]->Label,Studio.ActiveDestination==Id,[this,Id]{GoTour(Id);});
+            }
+            if (Pages>1) Button(Choices,TEXT("הבא"),false,[this,Pages,PageIndex]{
+                ActionPage=1+((PageIndex+1)%Pages); DrawInterface();
+            });
+        }
+    }
+    if (Panel==7 && Studio.SceneId==2)
+    {
+        for (int32 Floor=0; Floor<Studio.Floors.Num(); ++Floor)
+        {
+            const FString Label=Floor?FString::Printf(TEXT("%d"),Floor):FString(TEXT("קרקע"));
+            Button(Choices,Label,ElevatorFloorPick==Floor,[this,Floor]{
+                ElevatorFloorPick=Floor; RideElevator(Floor);
+            });
+        }
+    }
+    if (Panel==8 && Studio.SceneId==2)
+    {
+        Studio.bFurnitureEdit=true;
+        for (int32 I=0; I<Studio.FurnitureCategories.Num(); ++I)
+        {
+            const FString Label=Studio.FurnitureCategoryLabels.IsValidIndex(I)
+                ? Studio.FurnitureCategoryLabels[I] : Studio.FurnitureCategories[I];
+            Button(Choices,Label,FurnitureCategory==I,[this,I]{FurnitureCategory=I;ActionPage=0;DrawInterface();});
+        }
+        Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(10)];
+        TArray<const FStudioFurnitureKind*> Page;
+        const FString CatId=Studio.FurnitureCategories.IsValidIndex(FurnitureCategory)
+            ? Studio.FurnitureCategories[FurnitureCategory] : FString();
+        for (const FStudioFurnitureKind& Kind : Studio.FurnitureCatalog)
+            if (Kind.Category==CatId) Page.Add(&Kind);
+        const int32 PageSize=3;
+        const int32 Pages=FMath::Max(1,FMath::DivideAndRoundUp(Page.Num(),PageSize));
+        ActionPage=FMath::Clamp(ActionPage,0,Pages-1);
+        if (Pages>1) Button(Choices,TEXT("הקודם"),false,[this,Pages]{
+            ActionPage=(ActionPage+Pages-1)%Pages; DrawInterface();
+        });
+        for (int32 I=PageSize*ActionPage; I<FMath::Min(Page.Num(),PageSize*(ActionPage+1)); ++I)
+        {
+            const FString KindId=Page[I]->Id;
+            Button(Choices,Page[I]->Label,false,[this,KindId]{
+                const FString Label=Studio.AddFurniture(this,KindId,Destination);
+                ShowMessage(Label); DrawInterface();
+            });
+        }
+        if (Pages>1) Button(Choices,TEXT("הבא"),false,[this,Pages]{
+            ActionPage=(ActionPage+1)%Pages; DrawInterface();
+        });
+        if (SelectedFurniture!=INDEX_NONE)
+        {
+            Button(Choices,TEXT("מחק"),false,[this]{
+                Studio.RemoveFurniture(SelectedFurniture); SelectedFurniture=INDEX_NONE;
+                ShowMessage(TEXT("הפריט נמחק")); DrawInterface();
+            });
+            Button(Choices,TEXT("סובב"),false,[this]{
+                if (Studio.Furniture.IsValidIndex(SelectedFurniture))
+                {
+                    FStudioFurnitureItem& Item=Studio.Furniture[SelectedFurniture];
+                    Studio.MoveFurniture(SelectedFurniture,Item.Position,Item.YawDegrees+90.f);
+                    DrawInterface();
+                }
+            });
+        }
+        Button(Choices,TEXT("שמירה"),false,[this]{
+            Studio.SaveFurnitureLayout(Studio.FurnitureScopeKey());
+            ShowMessage(TEXT("הפריסה נשמרה במכשיר")); DrawInterface();
+        });
+    }
     if (Panel) Stack->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,8)[Plate(Choices)];
+
+    if (bShowMap && Studio.SceneId==2 && Studio.Floors.IsValidIndex(Studio.TourFloor))
+    {
+        const FStudioFloor& Floor=Studio.Floors[Studio.TourFloor];
+        TSharedRef<SVerticalBox> Map=SNew(SVerticalBox);
+        Map->AddSlot().AutoHeight().Padding(0,0,0,6)
+            [Label(FString::Printf(TEXT("%s  •  %d בניינים במתחם"),*Floor.Label,Studio.District.Num()),Gold,15)];
+        TSharedRef<SHorizontalBox> Units=SNew(SHorizontalBox);
+        int32 Shown=0;
+        for (const FStudioUnit& Unit : Floor.Units)
+        {
+            if (Shown>=8) break;
+            Button(Units,FString::Printf(TEXT("%d"),Unit.Number),Studio.ActiveUnit==Unit.Number,
+                [this,Dest=Unit.Destination]{GoTour(Dest);});
+            ++Shown;
+        }
+        Map->AddSlot().AutoHeight()[Units];
+        Map->AddSlot().AutoHeight().Padding(0,8,0,0)
+            [Label(TEXT("מיקום נוכחי נשמר בסיור. בחרו דירה מהרשימה."),Pearl,13)];
+        Screen->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(18,0,0,0)[Plate(Map)];
+    }
+
     TSharedRef<SHorizontalBox> Tools=SNew(SHorizontalBox);
     auto Tab=[this,Tools](const TCHAR* Name,int32 Id){
         StudioUI::Button(Tools,Name,Panel==Id,[this,Id]{
-            ActionPage=0;Panel=Panel==Id?0:Id;Notice.Empty();DrawInterface();
+            ActionPage=0;Panel=Panel==Id?0:Id;
+            if (Panel!=8) Studio.bFurnitureEdit=false;
+            Notice.Empty();DrawInterface();
         });
     };
     Tab(TEXT("מבטים"),1);
+    if (Studio.SceneId==2) Tab(TEXT("סיור"),6);
     if (Studio.SceneId==0) Tab(TEXT("חומרים"),2);
     Tab(TEXT("תאורה"),3);
     if (!Studio.Actions.IsEmpty())
@@ -193,6 +318,7 @@ void AStudioPawn::DrawInterface()
         Tab(TEXT("פתיחה"),4);
         Button(Tools,TEXT("סגירת הכול"),false,[this]{Studio.CloseAll();ShowMessage(TEXT("סוגרים את כל החלקים"));DrawInterface();});
     }
+    if (Studio.SceneId==2 && !Studio.FurnitureCatalog.IsEmpty()) Tab(TEXT("ריהוט"),8);
     Tab(TEXT("גרפיקה"),5);
     Stack->AddSlot().AutoHeight().HAlign(HAlign_Center)[Plate(Tools)];
     Screen->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(14,0,14,14)[Stack];

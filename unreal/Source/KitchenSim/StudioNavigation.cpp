@@ -22,7 +22,15 @@ void AStudioPawn::TakeView(int32 Index, bool bSnap)
     if (!Studio.Views.IsValidIndex(Index)) return;
     ActiveView = Index;
     const FStudioView& V = Studio.Views[Index];
-    bWalk = Studio.SceneId==1 && Index!=0;
+    const bool bTourStart = Studio.SceneId==2 && (V.bWalk || !V.Destination.IsEmpty());
+    if (bTourStart && !V.Destination.IsEmpty())
+    {
+        GoTour(V.Destination);
+        return;
+    }
+    bWalk = (Studio.SceneId==1 && Index!=0) || (Studio.SceneId==2 && V.bWalk);
+    Studio.bTourWalk = bWalk && Studio.SceneId==2;
+    if (Studio.SceneId==2) Studio.RefreshFloorVisibility();
     Destination = bWalk ? V.Eye : V.Look;
     Aim = (V.Look-V.Eye).Rotation();
     Zoom = bWalk ? 0. : FVector::Dist(V.Look,V.Eye);
@@ -73,7 +81,7 @@ void AStudioPawn::TouchDrag(ETouchIndex::Type Which,FVector Position)
         const double After=FVector2D::Distance(P,Finger[1-I]);
         if (!bWalk && After>5 && Before>5)
         {
-            Zoom=FMath::Clamp(Zoom*Before/After,38.,Studio.SceneId==2?15000.:3700.);
+            Zoom=FMath::Clamp(Zoom*Before/After,38.,Studio.SceneId==2?22000.:3700.);
             Destination+=Aim.RotateVector(FVector(0,-D.X,D.Y))*Scale*Zoom*.42;
         }
     }
@@ -106,9 +114,20 @@ void AStudioPawn::TouchUp(ETouchIndex::Type Which,FVector Position)
     FVector Origin,Direction;
     if (PC && PC->DeprojectScreenPositionToWorld(Position.X,Position.Y,Origin,Direction))
     {
+        if (Studio.bFurnitureEdit)
+        {
+            const int32 FurnitureId=Studio.PickFurniture(Origin,Direction);
+            if (FurnitureId!=INDEX_NONE)
+            {
+                SelectedFurniture=FurnitureId;
+                ShowMessage(Studio.Furniture[FurnitureId].Kind);
+                DrawInterface();
+                return;
+            }
+        }
         const int32 Id=Studio.Pick(Origin,Direction);
         if (Id!=INDEX_NONE) { ShowMessage(Studio.Toggle(Id)); if (Panel==4) DrawInterface(); }
-        else if (Panel!=0) { Panel=0; DrawInterface(); }
+        else if (Panel!=0 && Panel!=6 && Panel!=7 && Panel!=8) { Panel=0; DrawInterface(); }
     }
 }
 
@@ -130,12 +149,16 @@ void AStudioPawn::MouseUp()
 }
 
 void AStudioPawn::ZoomIn() { Zoom=bWalk?0.:FMath::Max(38.,Zoom*.84); }
-void AStudioPawn::ZoomOut() { Zoom=bWalk?0.:FMath::Min(Studio.SceneId==2?15000.:3700.,Zoom/.84); }
+void AStudioPawn::ZoomOut() { Zoom=bWalk?0.:FMath::Min(Studio.SceneId==2?22000.:3700.,Zoom/.84); }
 void AStudioPawn::Back()
 {
     if (bClean) bClean=false;
-    else if (Panel!=0) Panel=0;
-    else if (bWalk) TakeView(0,true);
+    else if (Panel!=0) { Panel=0; Studio.bFurnitureEdit=false; }
+    else if (bWalk)
+    {
+        bWalk=false; Studio.bTourWalk=false; Studio.RefreshFloorVisibility();
+        TakeView(0,true);
+    }
     else if (Studio.SceneId!=0) { ChooseScene(0); return; }
     else { TakeView(0); ShowMessage(TEXT("חזרה למבט הראשי")); }
     DrawInterface();
