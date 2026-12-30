@@ -153,8 +153,8 @@ export function createKitchen(settings){
   }else if(type==='sink'){
    door(parent,w/2,y,h,'left',opened(id,'door-left'),material,id,0,'door-left');door(parent,w/2,y,h,'right',opened(id,'door-right'),material,id,w/2,'door-right');
    const pipeMat=mat('#a9aea7',{roughness:.45});
-   const drain=SURVEY.find(s=>s.id==='drain');
-   const pipePath=new THREE.CatmullRomCurve3([new THREE.Vector3(w*M/2,(ROOM.worktop-SINK.height-5)*M,SINK.drainZ*M),new THREE.Vector3(w*M/2,.59,SINK.drainZ*M),new THREE.Vector3(w*M/2,.49,.20),new THREE.Vector3(w*M/2,.59,.17),new THREE.Vector3((drain.x-module.x)*M,.46,.305),new THREE.Vector3((drain.x-module.x)*M,.12,.305)]);
+   const drainPoint=SURVEY.find(s=>s.id==='drain');
+   const pipePath=new THREE.CatmullRomCurve3([new THREE.Vector3(w*M/2,(ROOM.worktop-SINK.height-5)*M,SINK.drainZ*M),new THREE.Vector3(w*M/2,.59,SINK.drainZ*M),new THREE.Vector3(w*M/2,.49,.20),new THREE.Vector3(w*M/2,.59,.17),new THREE.Vector3((drainPoint.x-module.x)*M,.46,.305),new THREE.Vector3((drainPoint.x-module.x)*M,.12,.305)]);
    const g=new THREE.TubeGeometry(pipePath,24,.023,10,false);resources.push(g);const drain=new THREE.Mesh(g,pipeMat);drain.userData.part='sink-trap';parent.add(drain);
    for(const port of SURVEY.filter(s=>s.id.startsWith('water-'))){const water=box(port.x-module.x,port.y,KITCHEN_SINK_PLUMBING.position[2]/M,12,180,12,mat(settings.showElectrical&&settings.showWater!==false?SERVICE_COLORS.water:'#9aa6a5'),null,parent);part(water,'water-supply');}
    box(w/2,140,310,w-60,14,510,mat('#9b9f96'),null,parent);
@@ -291,10 +291,10 @@ export function createKitchen(settings){
  // A blind corner has two narrow fixed returns. A full-width leaf here
  // would swing through the mixer cabinet.
  const cornerGroup=new THREE.Group();group.add(cornerGroup);
- const cw=LONG[0].w,cd=SHORT.at(-1).w;
- part(box(cw/2,ROOM.plinth+ROOM.body/2,cd/2,cw,ROOM.body,cd,base,null,cornerGroup),'blind-corner');
- box(cw/2,60,262.5,cw,120,525,plinth,null,cornerGroup);
- box(262.5,60,cd/2,525,120,cd,plinth,null,cornerGroup);
+ const cornerWidth=LONG[0].w,cornerDepth=SHORT.at(-1).w;
+ part(box(cornerWidth/2,ROOM.plinth+ROOM.body/2,cornerDepth/2,cornerWidth,ROOM.body,cornerDepth,base,null,cornerGroup),'blind-corner');
+ box(cornerWidth/2,60,262.5,cornerWidth,120,525,plinth,null,cornerGroup);
+ box(262.5,60,cornerDepth/2,525,120,cornerDepth,plinth,null,cornerGroup);
  // Vent faces have individual horizontal slots. Island grilles sit on its
  // basket end, the hob grille sits in the black kickboard.
  function vent(parent,x,y,z,side){
