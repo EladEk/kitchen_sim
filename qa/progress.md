@@ -1,3 +1,21 @@
+# Kitchen Sim • Android 1.0.1 (183) APK • 2026-12-30
+
+## Released source
+
+- `main` is `16ef99bc3f0dee172a1101e1d63ab3a8d8819900` after merging [PR #27](https://github.com/EladEk/kitchen_sim/pull/27) and the Unreal 5.9 compile fixes in [PR #28](https://github.com/EladEk/kitchen_sim/pull/28). The packaged tree matches `339ab704387a6eee865c989f8860e10488992dd4`.
+- Hebrew UI uses Noto Sans Hebrew with Roboto fallback. Cabinet bake AO and mobile SSAO were reduced for the white fronts. StoreVersion is 183 / 1.0.1.
+
+## Verification
+
+- Windows UE 5.9 (`C:\Users\elad_\Epic Games\UE_5.9`) built the APK from `339ab70`: verify then `Build-Android.bat` succeeded. Package `com.eladek.kitchensim`, versionCode 183, versionName 1.0.1, arm64-v8a, debug-signed v2.
+- Draft prerelease [Kitchen Sim for Android 1.0.1 (183)](https://github.com/EladEk/kitchen_sim/releases/tag/untagged-cc93a7acc9764d2977cf) holds `KitchenSim-arm64.apk`: 226,791,863 bytes, SHA-256 `b6a39ac57f92bc5da7049e44ca8ab66e4b7a519c93c6f6783e5f17e6389b963e`. The downloaded asset matches that hash and contains `lib/arm64-v8a/libUnreal.so` plus `assets/main.obb.png`.
+- The 182 draft release was left in place.
+
+## Remaining work
+
+- Install the 183 APK on an ARM64 Android 10+ phone. Confirm Hebrew tabs/buttons and RTL, and that white cabinets no longer look smudged under day light.
+
+---
 # Kitchen Sim • Android Hebrew UI + clean white cabinets • 2026-12-30
 
 ## Released source
