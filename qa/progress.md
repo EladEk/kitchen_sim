@@ -1,3 +1,27 @@
+# Kitchen Sim • Production layout and finished counter levels • 2026-12-30
+
+## Released source
+
+- [46fea8d68](https://github.com/EladEk/kitchen_sim/commit/46fea8d68d01421ffc7c425225ca5d1a1687c026) on `feature/android-studio-r182` and the local archive source `f575ff43a9b278bd5a99d0a5732e0cc24e0a4441` share tree `6f813bc32c14c694af68513f8b53d788668ec98f`.
+- Applied the December 27 drawings to both wall runs, openings, floor plans, elevations, utilities and the island in the kitchen, apartment and Unreal export. Preserved the owner's later 2780 mm height over the refrigerator and pantry, including the fixed 40 mm top strip. The active surveyed points are separate from the optional K09 proposal.
+- The 120 mm black plinth supports a 770 mm cabinet. The 190, 280 and 300 mm fronts run from top to bottom. Both 12 mm stone tops finish 902 mm above the tile. The gap to the upper cases is 610 mm. The hood is centered over the induction unit.
+- The island is 2440 × 900 mm with 1100 mm to the counter and 2500 mm to the pantry. Sheet 4 uses 610 mm end panels. A 10 mm inset of the rear face allows a 300 mm seating overhang and 290 mm at the ends. The joint, internal tray spacing and finish colours are illustrative. The blind corner allowances of 649 and 647 mm are derived from the wall lengths.
+- Created `HomeStudio-UE5.9-Android-Production-Clean.zip` with `scripts/export-clean-source.mjs --unreal`. SHA-256 `bd09b5ebc93f85aa1906ff5d69d837753faf8efe0de1e139c9d69bc460f969b2`.
+
+## Verification
+
+- Saved changes before tests. Passed all 199 registered repository tests and all 77 tests across 16 focused suites. Checked the plan and two elevations in both languages with markers on and off. The public, personal and server web builds passed.
+- Read the vertex coordinates in both exported mesh files. The four slabs measured 890 to 902 mm from the respective finished floors. The kitchen has 283 mesh sections and 59 actions, the apartment 277 and 64, and the building 110 static sections.
+- Verified ZIP integrity, exclusions and packaged asset bytes, then the Android launcher in verification mode, four Python launcher tests, all 108 Clean tests and the web production build from a fresh extraction.
+- The [failed Vercel preview](https://vercel.com/eladeks-projects/kitchen-sim/FiNQpjZhnbd37oNkiYvwQXZCpbv1) for `5ca0f5ff5` failed parsing duplicate local declarations of `drain`, `cw` and `cd` in `src/scene.js`. The bindings were separated. [Source preview](https://kitchen-ih6i2ywwf-eladeks-projects.vercel.app) finished with `READY` and a successful GitHub status. The production branch was unchanged.
+
+## Outstanding checks
+
+- A separate run of `src/electrical-interaction.test.mjs` failed 18 legacy assertions about markers, source media and UI controls. All 18 test names also failed in a separate worktree from the pre-change source `736ba4d`. These tests are outside the registered test command. Protected source access remains in place.
+- Unreal Engine 5.9 is unavailable here. Compilation, editor material generation, cooking, APK packaging and device performance remain unverified. The accompanying Blender image uses the exported mesh and preview lighting.
+
+---
+
 # Kitchen Sim • Refrigerator wall and pantry • 2026-12-30
 
 ## Released source
