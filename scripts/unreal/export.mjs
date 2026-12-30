@@ -170,4 +170,4 @@ await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 3\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 4\n');

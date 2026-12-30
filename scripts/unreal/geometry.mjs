@@ -95,11 +95,15 @@ export function collect(root,motions,scene) {
   let seen=0;
   root.traverseVisible(o=>{
     const data=o.userData;
+    // Keep the four surveyed power points, never their marker rings,
+    // photo metadata, previous proposals or superseded contractor points.
+    const fixture=scene==='kitchen' && ['sink-power','socket','double','tower-low'].includes(o.parent?.userData?.servicePoint?.station)
+      && /^electrical-(faceplate|inset|socket-)/.test(data.part||'');
     if(!o.isMesh||data.furnitureCollisionProxy||data.sceneUi||data.shadowOnly||data.activeOpening||
-      data.electricalId || /marker|annotation|highlight|collision|occlusion|label/.test(data.part||'')) return;
+      (data.electricalId&&!fixture) || /marker|annotation|highlight|collision|occlusion|label/.test(data.part||'')) return;
     let motion=null;
     for(let node=o;node;node=node.parent) {
-      if(node.userData.shadowOnly||node.userData.serviceLayer==='electrical'||node.userData.serviceLayer==='water') return;
+      if(node.userData.shadowOnly||(!fixture&&node.userData.serviceLayer==='electrical')||node.userData.serviceLayer==='water') return;
       if(!motion) motion=motions.get(node);
     }
     const g=o.geometry, pos=g.attributes.position;
@@ -112,6 +116,13 @@ export function collect(root,motions,scene) {
       const m=Array.isArray(o.material)?o.material[range.materialIndex]:o.material;
       if(!m||!m.visible||!m.colorWrite||m.opacity<.01) continue;
       const surface=materialInfo(m,o,scene);
+      // Preserve these static groups independently for dimensional checks
+      // on the exported Unreal vertices, after all transforms and batching.
+      if(scene!=='building'){
+        if(data.navigationSurface&&(scene==='kitchen'||data.roomId==='kitchen'))surface.measure='tile';
+        if(['worktop','home-sink-worktop'].includes(data.part))surface.measure='counter';
+        if(['island-worktop','home-island-top'].includes(data.part))surface.measure='island';
+      }
       if(m.transparent&&m.opacity<.5&&!surface.glass) continue;
       const from=pose(motion?.closed||identity),to=pose(motion?.open||identity);
       const key=JSON.stringify([motion?.id,from,to,surface]);

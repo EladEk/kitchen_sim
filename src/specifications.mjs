@@ -1,3 +1,5 @@
+import {getModule} from './model.mjs';
+import {HOOD} from './appliances.mjs';
 // Factual transcription of the uploaded technical order. This is deliberately
 // separate from drawing geometry: conflicting order dimensions never resize it.
 export const ORDER={number:'168947',drawing:'167968',date:'15.10.2026',laminate:'ZA01SM',interior:'Graphite grey',interiorHe:'אפור גרפיט',interiorPreview:'#4b4f52',lowerHandle:'Integral_D_ZAFRAN+FOR',upperHandle:'Touch',plinthHeight:120,plinthFinish:'Aluminium-look',carcass:'Plywood',back:'Plywood',drawerBase:'White coated board',drawerHardware:'Anise',hinges:'Blum soft-close',islandBackThickness:18};
@@ -10,32 +12,37 @@ export const SPEC_SOURCES=[
  {id:'order-uppers-b',name:'Order · upper units B',he:'הזמנה · עליונים ב׳',page:6},
  {id:'order-island',name:'Order · island drawers',he:'הזמנה · מגירות האי',page:7}
 ];
+// The original order above is kept as an archive. The production schedule
+// supersedes it, with the owner's ceiling revision taking priority on sheet 3.
+export const PRODUCTION_FINISH={front:'0564',inside:'3160',plinth:'black',date:'27.12.2026'};
 export const SPEC_CONFLICTS=[
- {id:'upper-width',source:'order-uppers-a',en:'Upper item 16: the description says 100 cm, but the numeric width column says 900 mm. The drawing specifies 1,000 mm. The model keeps 1,000 mm.',he:'עליון פריט 16: התיאור מציין 100 ס״מ, אך בעמודת הרוחב רשום 900 מ״מ. השרטוט מציין 1,000 מ״מ. המודל שומר 1,000 מ״מ.'},
- {id:'return-60',source:'order-pantry',en:'Return-wall 600 mm unit: the technical order describes a pull-out with one front; the drawing is annotated with three drawer fronts. The drawing front layout is retained.',he:'יחידת 600 מ״מ בקיר הקצר: ההזמנה מתארת נשלף בחזית אחת; בשרטוט מסומנות שלוש חזיתות מגירה. חלוקת החזיתות של השרטוט נשמרת.'},
- {id:'fridge-upper',source:'order-materials',en:'Above-fridge unit: the order lists a 1,000 × 500 mm body; the elevation shows a 1,040 mm refrigerator zone and a 600 mm upper zone. The revised model uses a 1,020 mm bay, 820 mm upper fronts and a 40 mm ceiling closure.',he:'מעל המקרר: בהזמנה גוף 1,000 × 500 מ״מ; בחזית אזור מקרר 1,040 מ״מ ואזור עליון 600 מ״מ. לפי העדכון בהדמיה רוחב הנישה 1,020 מ״מ, גובה הארון העליון 820 מ״מ ומעליו סגירה של 40 מ״מ.'},
- {id:'basket-width',source:'order-uppers-b',en:'Island basket unit: the cabinet width is 400 mm, while the basket line lists 410 mm. Three baskets are confirmed, but their fitting dimensions need confirmation. The cabinet remains 400 mm.',he:'יחידת סלסלות באי: רוחב הארון 400 מ״מ, אך בשורת הסלסלות מופיע 410 מ״מ. מספר הסלסלות — שלוש — מאומת; מידות ההתקנה דורשות אישור. הארון נשאר 400 מ״מ.'},
- {id:'pantry-layout',source:'order-pantry',en:'The revised elevation places four high internal drawers behind the lower pantry door. The individual drawer heights are illustrative.',he:'לפי השרטוט המעודכן יש במזווה ארבע מגירות גבוהות מאחורי הדלת התחתונה. גובה כל מגירה מוצג להמחשה.'}
+ {id:'fridge-upper',source:'order-pantry',en:'The revised elevation replaces the 48 cm upper cabinets on sheet 3 with 82 cm units and a 4 cm ceiling strip.',he:'העדכון לקיר המקרר מחליף את העליונים בגובה 48 ס״מ בעמוד 3 בארונות בגובה 82 ס״מ ובסגירה של 4 ס״מ עד לתקרה.'},
+ {id:'island-end',source:'order-island',en:'The 90 cm top overhangs the back by 30 cm. The 61 cm ends project 1 cm beyond the back. The joint is illustrative.',he:'שיש האי בעומק 90 ס״מ בולט 30 ס״מ מעבר לגב. דפנות בעומק 61 ס״מ בולטות סנטימטר מעבר לגב. פרט החיבור להמחשה.'},
+ {id:'corner',source:'order-base',en:'The two blind corner allowances, 649 and 647 mm, are calculated from the measured wall lengths and the drawn units.',he:'מידות הפינה הסגורה, 649 ו־647 מ״מ, חושבו מאורכי הקירות וממידות היחידות שבשרטוט.'}
 ];
-const SPEC={
- 'pantry':{source:'order-pantry',item:'2–3',en:'Order body height 2,280 mm. Revised model uses a 2,620 mm body, 120 mm plinth and 40 mm closure. Four internal drawers and two Touch doors.',he:'גובה גוף המזווה בהזמנה 2,280 מ״מ. בהדמיה המעודכנת גוף בגובה 2,620 מ״מ, צוקל 120 מ״מ וסגירה 40 מ״מ. שתי דלתות Touch וארבע מגירות פנימיות.',status:'conflict'},
- 'drawers-60':{source:'order-pantry',item:'4',en:'600 × 754 × 590 mm body. Three external drawer fronts follow the drawing; order describes a single-front pull-out.',he:'גוף 600 × 754 × 590 מ״מ. שלוש חזיתות חיצוניות לפי השרטוט; ההזמנה מתארת נשלף בחזית אחת.',status:'conflict'},
- 'mixer':{source:'order-pantry',item:'5–6',en:'400 × 754 × 590 mm body, left hinge. A mixer-lift mechanism is listed on page 3; its assignment here follows the drawing annotation. Lift shape and travel are illustrative.',he:'גוף 400 × 754 × 590 מ״מ, ציר שמאל. מנגנון הרמה למיקסר רשום בעמוד 3; השיוך לכאן לפי ההערה בשרטוט. צורת המנגנון ומהלכו להמחשה.',status:'inferred'},
- 'corner':{source:'order-base',item:'7',en:'Corner return: 660 × 754 × 590 mm. Overall corner placement follows the drawing.',he:'יחידת פינה: 660 × 754 × 590 מ״מ. מיקום הפינה לפי השרטוט.',status:'confirmed'},
- 'drawers-90':{source:'order-base',item:'8',en:'900 × 754 × 590 mm; three drawers: two high, one low. Integral_D_ZAFRAN+FOR profile.',he:'900 × 754 × 590 מ״מ; שלוש מגירות: שתי גבוהות ואחת נמוכה. פרופיל Integral_D_ZAFRAN+FOR.',status:'confirmed'},
- 'sink':{source:'order-base',item:'9',en:'700 × 754 × 590 mm sink body; two doors with integrated profile handles.',he:'גוף כיור 700 × 754 × 590 מ״מ; שתי דלתות עם פרופיל אינטגרלי.',status:'confirmed'},
- 'dishwasher':{source:'order-base',item:'10',en:'600 × 874 mm integrated dishwasher front; 590 mm appliance zone. Front extends to the plinth; appliance internals are illustrative.',he:'חזית מדיח אינטגרלי 600 × 874 מ״מ; אזור מכשיר בעומק 590 מ״מ. החזית יורדת עד הצוקל; פנים המכשיר להמחשה.',status:'confirmed'},
- 'storage-57':{source:'order-oven',item:'11',en:'570 × 754 × 590 mm; one right-hinged external door and two high internal drawers.',he:'570 × 754 × 590 מ״מ; דלת חיצונית אחת בציר ימין ושתי מגירות פנימיות גבוהות.',status:'confirmed'},
- 'hob':{source:'appliance-hob',item:'Siemens EX875LYV1E',en:'900 × 754 × 590 mm cabinet; three drawers: two high, one low. Siemens EX875LYV1E: 812 × 520 × 51 mm; two extended FlexInduction zones / four cooking areas. The 780 × 500 mm preview cutout is within the supplied range; underside, ventilation and cutout position are illustrative.',he:'ארון 900 × 754 × 590 מ״מ; שלוש מגירות: שתי גבוהות ואחת נמוכה. Siemens EX875LYV1E: רוחב 812, עומק 520 וגובה 51 מ״מ; שני אזורי FlexInduction מורחבים / ארבעה אזורי בישול. פתח ההמחשה 780 × 500 מ״מ נמצא בטווח המפרט; תחתית המכשיר, האוורור ומיקום הפתח להמחשה.',status:'confirmed'},
- 'pullout':{source:'order-oven',item:'13',en:'500 × 754 × 590 mm; one external front, one high and one low internal drawer / bottle level.',he:'500 × 754 × 590 מ״מ; חזית חיצונית אחת, מגירה פנימית גבוהה ונמוכה / מפלס בקבוקים.',status:'confirmed'},
- 'oven':{source:'order-oven',item:'14',en:'600 × 2,280 × 590 mm body; two lower drawers, oven, HL lift-up compartment and upper door. Internal drawers: two. Exact horizontal split heights are illustrative.',he:'גוף 600 × 2,280 × 590 מ״מ; שתי מגירות תחתונות, תנור, קלפה HL ודלת עליונה. שתי מגירות פנימיות. גובה קווי החלוקה המדויק להמחשה.',status:'confirmed'},
- 'fridge':{source:'order-materials',item:'1',en:'Two Touch doors above the refrigerator. Order body: 1,000 × 500 × 590 mm; the revised upper cabinet is 1,020 × 820 mm with a 40 mm closure.',he:'שתי דלתות Touch מעל המקרר. גוף בהזמנה: 1,000 × 500 × 590 מ״מ; בהדמיה ארון בגודל 1,020 × 820 מ״מ וסגירה של 40 מ״מ עד התקרה.',status:'conflict'},
- 'island-0':{source:'order-uppers-b',item:'20',en:'400 × 754 × 590 mm cabinet; three pull-out wire baskets and one left-hinged front. Basket width is inconsistent in the order; fittings shown schematically.',he:'ארון 400 × 754 × 590 מ״מ; שלוש סלסלות רשת נשלפות וחזית בציר שמאל. רוחב הסלסלות אינו עקבי בהזמנה; הפרזול מוצג סכמטית.',status:'conflict'},
- 'island-1':{source:'order-uppers-b',item:'21',en:'1,000 × 754 × 590 mm; three drawers: two high, one low. Island rear panel: 2,400 × 754 × 18 mm, order page 7.',he:'1,000 × 754 × 590 מ״מ; שלוש מגירות: שתי גבוהות ואחת נמוכה. גב האי: 2,400 × 754 × 18 מ״מ, עמוד 7 בהזמנה.',status:'confirmed'},
- 'island-2':{source:'order-island',item:'22–23',en:'1,000 × 754 × 590 mm; three drawers: two high, one low. Rear panel thickness: 18 mm.',he:'1,000 × 754 × 590 מ״מ; שלוש מגירות: שתי גבוהות ואחת נמוכה. עובי גב האי: 18 מ״מ.',status:'confirmed'}
+const notes={
+ 'drawers-90':[2,'Three drawer fronts, 19, 28 and 30 cm from the top.','שלוש חזיתות מגירה בגובה 19, 28 ו־30 ס״מ מלמעלה.'],
+ sink:[2,'Two doors below a flush SCHOCK Vegas 70 sink.','שתי דלתות מתחת לכיור SCHOCK Vegas 70 בהתקנה שטוחה.'],
+ dishwasher:[2,'Integrated dishwasher beside the sink and induction unit.','מדיח אינטגרלי בין הכיור לכיריים.'],
+ hob:[2,'Siemens EX875LYV1E induction. Drawer depths are 50, 45 and 50 cm, with a vent in the black plinth.','כיריים אינדוקציה Siemens EX875LYV1E. עומקי מגירות 50, 45 ו־50 ס״מ ופתח אוורור בצוקל השחור.'],
+ pullout:[2,'Bottle carriage with a separate shallow pull-out.','עגלת בקבוקים ונשלף נמוך נפרד.'],
+ 'storage-57':[2,'Hinged door with two deep drawers behind it.','דלת ושתי מגירות גבוהות פנימיות.'],
+ oven:[2,'Two drawers of 30 and 28 cm from the floor, oven, 48 cm HL lift front and top door. A 4.2 cm closure meets the soffit.','שתי מגירות בגובה 30 ו־28 ס״מ מלמטה, תנור, קלפה HL בגובה 48 ס״מ ודלת עליונה. סגירה של 4.2 ס״מ עד להנמכה.'],
+ fridge:[3,'Clear opening 102 × 190.1 cm. Two 82 cm upper fronts and 4 cm ceiling strip.','פתח נטו 102 × 190.1 ס״מ. זוג חזיתות עליונות בגובה 82 ס״מ וסגירה של 4 ס״מ לתקרה.'],
+ pantry:[3,'Four deep internal drawers below the upper door. Cabinet body 262 cm on a 12 cm plinth. Drawer spacing is illustrative.','ארבע מגירות גבוהות מאחורי הדלת התחתונה. גוף 262 ס״מ על צוקל 12 ס״מ. המרווחים בין המגירות להמחשה.'],
+ 'drawers-60':[3,'Single front with shallow, deep and shallow inner drawers.','חזית אחת ושלוש מגירות פנימיות, נמוכה, גבוהה ונמוכה.'],
+ mixer:[3,'Hinged door with mixer lift. The mechanism travel is illustrative.','דלת עם מנגנון הרמה למיקסר. מהלך המנגנון להמחשה.'],
+ 'island-0':[4,'Three wire baskets and three white side vents.','שלוש סלסלות רשת ושלושה פתחי אוורור לבנים בדופן.'],
+ 'island-1':[4,'Three drawers with a cutlery drawer on top.','שלוש מגירות, העליונה לסכו״ם.'],
+ 'island-2':[4,'Three drawers with a cutlery drawer on top.','שלוש מגירות, העליונה לסכו״ם.']
 };
 export function getSpecification(id){
- if(id==='upper-3')return {source:'appliance-hood-drawing',item:'Elica BOXIN LX/IX/A/90',status:'confirmed',en:'900 × 900 × 320 mm cabinet, two independent Touch doors. BOXIN LX 90 follows the manufacturer drawing at 1:1: 894 × 310 mm frame, 862 mm mounting pan, 305 × 269.8 × 278.8 mm central motor, 338.8 mm body height / 361.3 mm including the outlet collar. Two framed mesh filters, recessed LEDs, rotary control and folded visor follow the 90 cm photo. The Ø150 mm pipe clears circular Ø160 mm shelf openings. Cabinet centre remains 40 mm right of the hob. Installation routing and fine undimensioned details are illustrative.',he:'ארון 900 × 900 × 320 מ״מ, שתי דלתות Touch נפרדות. BOXIN LX 90 לפי שרטוט היצרן בקנה מידה 1:1: מסגרת 894 × 310 מ״מ, גוף התקנה ברוחב 862 מ״מ, מנוע מרכזי 305 × 269.8 × 278.8 מ״מ, גובה גוף 338.8 מ״מ / 361.3 מ״מ כולל צוואר היציאה. שני מסנני רשת במסגרת, נורות שקועות, פקד סיבובי ומגן מתקפל לפי צילום גרסת 90 ס״מ. צינור בקוטר 150 מ״מ עובר בפתחי מדף עגולים בקוטר 160 מ״מ. מרכז הארון נשאר 40 מ״מ ימינה ממרכז הכיריים. תוואי ההתקנה ופרטים עדינים שאינם ממוספרים להמחשה.'};
- if(id?.startsWith('upper-')){const n=Number(id.split('-')[1]);return {source:n<3?'order-uppers-a':'order-uppers-b',item:String(15+n),status:n===1?'conflict':'confirmed',en:`900 mm tall × 320 mm deep; ${n===0||n===4?'one Touch door':'two Touch doors'}; two original shelves.${n===1?' Width follows the 1,000 mm drawing, not the conflicting 900 mm order column.':''}`,he:`גובה 900 ועומק 320 מ״מ; ${n===0||n===4?'דלת Touch אחת':'שתי דלתות Touch'}; שני מדפים במפרט המקורי.${n===1?' הרוחב לפי 1,000 מ״מ בשרטוט, ולא עמודת 900 מ״מ הסותרת בהזמנה.':''}`};}
- return SPEC[id]||null;
+ const m=getModule(id);
+ if(!m)return null;
+ const note=id===HOOD.cabinetId?[2,'Elica BOXIN LX 90 centred over the hob. Two doors and a shelf with a duct opening.','קולט Elica BOXIN LX 90 ממורכז מעל הכיריים, שתי דלתות ומדף עם פתח לצינור.']:
+  m.type==='upper'?[2,'Two fronts with a lower finger grip. Body height 788 mm, depth 350 mm plus front.','שתי דלתות בפתיחה מלמטה. גובה גוף 788 מ״מ ועומק 350 מ״מ בתוספת דלת.']:notes[id];
+ if(!note)return null;
+ const [page,en,he]=note,w=m.bayWidth||m.w;
+ return {page,status:['mixer','pantry'].includes(id)?'inferred':'confirmed',
+  en:`Sheet ${page} · ${w} mm wide. ${en}`,he:`עמוד ${page} · רוחב ${w} מ״מ. ${he}`};
 }

@@ -45,12 +45,12 @@ export function createKitchen(settings){
  }
  function cylinder(x,y,z,r,h,material,parent=group){const geo=new THREE.CylinderGeometry(r*M,r*M,h*M,24);resources.push(geo);const mesh=new THREE.Mesh(geo,material);mesh.position.set(x*M,y*M,z*M);mesh.castShadow=true;parent.add(mesh);return mesh;}
  // A cutaway room, with an actual opening for the narrow window.
- const floorMesh=box(3275,-55,1640,7000,100,3740,surface('porcelain',settings.floor==='harash'?DRY_PORCELAIN.color:settings.floor==='cool'?'#d0d1ca':'#d4cec1',settings.floor==='harash'?{productId:'dry-floor'}:{}));if(settings.floor==='harash'){floorMesh.userData.productId='dry-floor';floorMesh.userData.tile=[1,1];}
+ const floorMesh=box(3275,-50,1640,7000,100,3740,surface('porcelain',settings.floor==='harash'?DRY_PORCELAIN.color:settings.floor==='cool'?'#d0d1ca':'#d4cec1',settings.floor==='harash'?{productId:'dry-floor'}:{}));if(settings.floor==='harash'){floorMesh.userData.productId='dry-floor';floorMesh.userData.tile=[1,1];}
  if(settings.floor!=='harash'){
  const tileLine=new THREE.LineBasicMaterial({color:settings.floor==='cool'?'#b8bcb6':'#bcb5a8',transparent:true,opacity:.45});resources.push(tileLine);
  const tileStep=900,tileOrigin=-200;
- for(let x=tileOrigin;x<5700;x+=tileStep){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x*M,-.002,-.2),new THREE.Vector3(x*M,-.002,3.51)]);resources.push(geo);group.add(new THREE.Line(geo,tileLine));}
- for(let z=tileOrigin;z<3600;z+=tileStep){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.2,-.002,z*M),new THREE.Vector3(5.7,-.002,z*M)]);resources.push(geo);group.add(new THREE.Line(geo,tileLine));}
+ for(let x=tileOrigin;x<5700;x+=tileStep){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x*M,.0004,-.2),new THREE.Vector3(x*M,.0004,3.51)]);resources.push(geo);group.add(new THREE.Line(geo,tileLine));}
+ for(let z=tileOrigin;z<3600;z+=tileStep){const geo=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.2,.0004,z*M),new THREE.Vector3(5.7,.0004,z*M)]);resources.push(geo);group.add(new THREE.Line(geo,tileLine));}
  }
  floorMesh.userData.navigationSurface=true;
  const visualCeiling=ROOM.height;
@@ -131,6 +131,9 @@ export function createKitchen(settings){
    for(const zz of [center-depth/2,center+depth/2])box(w/2,bottom+height/2,zz,w-70,height,12,interior,null,trayGroup);
   }
   for(const x of [25,w-25]){const rail=box(x,bottom+15,(parent.userData.depth??ROOM.depth)-290+extension/2,8,12,510+extension,steel,null,trayGroup);rail.userData.slideRail=true;}
+  if(opening&&opening[0].startsWith('island-')&&opening[1]==='drawer-0'){
+   for(const n of [-2,-1,0,1,2])part(box(w/2+142*n,bottom+44,center,6,62,depth-28,interior,null,trayGroup),'cutlery-divider');
+  }
   if(opening)markOpening(trayGroup,opening[0],opening[1]);
   return trayGroup;
  }

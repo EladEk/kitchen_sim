@@ -26,8 +26,8 @@ test('revised tall run fits the original wall and preserves a 102 cm clear bay',
  assert.equal(TALL_RUN.clearHeight,1901);
  assert.equal(getModule('fridge').bayWidth,1020);
  assert.equal(getModule('pantry').w,600);
- assert.equal(SHORT.reduce((sum,m)=>sum+m.w,0),3300);
- assert.equal(getModule('oven').h,2400);
+ assert.equal(SHORT.reduce((sum,m)=>sum+m.w,0),3336);
+ assert.equal(getModule('oven').h,2300);
 });
 
 test('the three aligned hinged fronts swing beneath a fixed ceiling closure',()=>{
@@ -85,4 +85,80 @@ test('apartment walk has the same cabinets and only its kitchen ceiling is raise
    assert.deepEqual(span(parts(home.group,id+'-ceiling-closure')[0]),[2740,2780]);
   }
  }finally{home.dispose();}
+});
+
+test('finished floor to stone is 902 mm for both counters in both scenes',()=>{
+ const detail=createKitchen(DEFAULTS),home=createHomeScene(normalizeHomeSettings({cutaway:false}),{mode:'walk',context:false,daylight:false});
+ try{
+  for(const [scene,slabs,room] of [[detail,['worktop','island-worktop'],false],[home,['home-sink-worktop','home-island-top'],true]]){
+   scene.group.updateMatrixWorld(true);
+   const floors=[];
+   scene.group.traverse(o=>{if(o.userData.navigationSurface&&(!room||o.userData.roomId==='kitchen'))floors.push(o);});
+   assert.equal(floors.length,1);
+   const surface=bounds(floors[0]).max.y;
+   for(const name of slabs){
+    const meshes=parts(scene.group,name);assert.equal(meshes.length,1);
+    const bb=bounds(meshes[0]);
+    assert.equal(mm(bb.max.y-surface),902,name);
+    assert.equal(mm(bb.min.y-surface),890,name);
+    assert.equal(mm(bb.max.y-bb.min.y),12,name);
+   }
+  }
+  for(const id of ['drawers-90','hob','island-1','island-2']){
+   const unit=detail.moduleGroups.get(id);
+   assert.deepEqual(parts(unit,'drawer-front').map(span),[[702,888],[422,698],[122,418]]);
+   assert.deepEqual(span(parts(unit,'carcass-side')[0]),[120,890]);
+  }
+ }finally{detail.dispose();home.dispose();}
+});
+
+test('production geometry closes under the measured bulkhead with aligned hob and hood',()=>{
+ const s=createKitchen(DEFAULTS);
+ try{
+  s.group.updateMatrixWorld(true);
+  const run=parts(s.group,'hvac-bulkhead').find(o=>o.userData.hvacSection==='work-run');
+  assert.deepEqual(bounds(run).min.toArray().map(mm),[1255,2342,-50]);
+  assert.deepEqual(bounds(run).max.toArray().map(mm),[5550,2780,605]);
+  assert.deepEqual(span(parts(s.group,'upper-closure')[0]),[2300,2342]);
+  assert.deepEqual(span(parts(s.group,'tower-closure')[0]),[2300,2342]);
+  assert.deepEqual(parts(s.group,'tower-cheek').map(span),[[890,2300],[120,2300]]);
+  assert.deepEqual(span(parts(s.group,'pantry-cheek')[0]),[890,2740]);
+  const centres=['cooktop-glass','hood-base'].map(k=>mm(bounds(parts(s.group,k)[0]).getCenter(new Vector3()).x));
+  assert.deepEqual(centres,[3581,3581]);
+  assert.equal(parts(s.group,'hob-vent').length,1);
+  assert.equal(parts(s.group,'survey-hood-led').length,1);
+  for(const [i,width] of [920,920,900,881].entries()){
+   const unit=s.moduleGroups.get('upper-'+i);
+   assert.equal(getModule('upper-'+i).w,width);
+   assert.deepEqual(parts(unit,'hinged-front').map(span),[[1502,2298],[1502,2298]]);
+   assert.deepEqual(span(parts(unit,'carcass-side')[0]),[1512,2300]);
+  }
+  assert.equal(parts(s.moduleGroups.get('drawers-60'),'drawer-tray').length,3);
+  assert.equal(parts(s.moduleGroups.get('drawers-60'),'hinged-front').length,1);
+  assert.equal(getModule('mixer').w,450);
+  assert.equal(getModule('dishwasher').w,602);
+  assert.equal(getModule('sink').w,880);
+  assert.deepEqual(changeOpening([],'pullout:inner').openParts,['pullout:front','pullout:inner']);
+ }finally{s.dispose();}
+});
+
+test('island matches the panel schedule and clears 300 at seats, 290 at ends',()=>{
+ const s=createKitchen(DEFAULTS);
+ try{
+  s.group.updateMatrixWorld(true);
+  const part=k=>bounds(parts(s.group,k)[0]),top=part('island-worktop'),back=part('island-back');
+  assert.deepEqual(back.getSize(new Vector3()).toArray().map(mm),[2438,770,19]);
+  assert.deepEqual(top.getSize(new Vector3()).toArray().map(mm),[2440,12,900]);
+  assert.equal(mm(top.max.z-back.max.z),300);
+  assert.equal(mm(top.min.x-part('pantry-cheek').max.x),2500);
+  assert.equal(mm(top.min.z-ROOM.counterDepth/1000),1100);
+  const ends=parts(s.group,'island-end');
+  assert.equal(ends.length,2);
+  for(const end of ends){
+   assert.deepEqual(bounds(end).getSize(new Vector3()).toArray().map(mm),[19,770,610]);
+   assert.equal(mm(top.max.z-bounds(end).max.z),290);
+  }
+  assert.equal(parts(s.group,'island-vent').length,3);
+  assert.equal(parts(s.group,'cutlery-divider').length,10);
+ }finally{s.dispose();}
 });

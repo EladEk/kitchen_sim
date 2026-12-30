@@ -8,8 +8,8 @@ export const K09_RELOCATION={
  cabinetId:oven.id,accessPart:'oven:lift-up',status:'proposal',
  position:[(oven.x+oven.w-28)/1000,1.65,.25],normal:[-1,0],inspectionOffset:[-.35,.15,1.2],
  he:'חיבור מוצע בדופן התא שמעל לתנור',en:'Proposed connection on the side of the compartment above the oven',
- noteHe:'הצעה: בדופן הימנית הפנימית, בתא הקלפה מעל לתנור, עם גישה מקדימה בפתיחת הקלפה. גובה מרכז מוצע 165 ס״מ; יש לקבוע את הביצוע עם החשמלאי והנגר לפי מפרט התנור והארון.',
- noteEn:'Proposal: inside the right side of the compartment above the oven, reached from the front through its lift-up flap. Proposed centre height: 165 cm. The electrician and cabinetmaker must set the installation from the actual oven and cabinet specifications.'
+ noteHe:'עמוד 6 מבטל את הנקודה המקורית. מיקום חלופי מוצע בלבד בדופן הימנית הפנימית, בתא הקלפה מעל לתנור, עם גישה מקדימה בפתיחת הקלפה. גובה מרכז מוצע 165 ס״מ; יש לקבוע את הביצוע עם החשמלאי והנגר לפי מפרט התנור והארון.',
+ noteEn:'Sheet 6 cancels the original point. This is a proposal only, inside the right side of the compartment above the oven, reached from the front through its lift-up flap. Proposed centre height: 165 cm. The electrician and cabinetmaker must set the installation from the actual oven and cabinet specifications.'
 };
 
 export function applyKitchenElectricalRelocation(observation,kitchenAnchor){

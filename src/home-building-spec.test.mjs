@@ -14,10 +14,10 @@ test('RG/RG1 opening schedule updates rendered heights without inventing ceiling
   scene.group.updateMatrixWorld(true);
   for(const o of [...DOORS,...WINDOWS]){assert(OPENING_SCHEDULE[o.id]);assert.equal(o.schedule.source,'apartment-spec');assert([16,17].includes(o.schedule.page));}
   for(const id of ['bed-a-window','bed-b-window','master-window','bed-c-window','kitchen-window','utility-window']){
-   const definition=WINDOWS.find(w=>w.id===id);assert.equal(definition.height,1.25);assert.equal(definition.sillInferred,true);
+   const definition=WINDOWS.find(w=>w.id===id);const h=id==='kitchen-window'?1.326:1.25;assert.equal(definition.height,h);assert.equal(definition.sillInferred,id!=='kitchen-window');
    let frame;scene.group.traverse(o=>{if(o.userData.windowId===id)frame=o;});assert(frame);
    const head=frame.children.find(o=>o.userData.part==='window-head'),sill=frame.children.find(o=>o.userData.part==='window-sill');
-   const top=new THREE.Vector3(),bottom=new THREE.Vector3();head.getWorldPosition(top);sill.getWorldPosition(bottom);assert(Math.abs(top.y-bottom.y-1.25)<.001,'construction height is retained across the two sash profiles');
+   const top=new THREE.Vector3(),bottom=new THREE.Vector3();head.getWorldPosition(top);sill.getWorldPosition(bottom);assert(Math.abs(top.y-bottom.y-h)<.001,'construction height is retained across the two sash profiles');
    let panes=0;frame.traverse(o=>{if(o.userData.glazing){const bounds=new THREE.Box3().setFromObject(o);assert(bounds.min.y>bottom.y&&bounds.max.y<top.y,'glass fits inside the opening profiles');panes++;}});assert(panes>=1);
   }
   assert.equal(WINDOWS.find(w=>w.id==='ensuite-window').height,.9);assert.equal(WINDOWS.find(w=>w.id==='safe-window').height,1);

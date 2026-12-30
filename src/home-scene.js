@@ -75,7 +75,7 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
  function plant(x,z,size=1,parent=group){const model=instantiateCompleteFurniture('plant',{w:.6*size,h:1.35*size,d:.64*size});model.position.set(x,0,z);parent.add(model);}
  function roomMaterial(id){const value=settings.rooms[id]||settings.rooms.living;return value?.wall==='ordered-mona'?INTERIOR_WHITE:HOME_FINISHES.find(f=>f.id===value?.wall)?.color||INTERIOR_WHITE;}
  const showerGlass=createArchitecturalGlass(resources,{mobile:settings.xr===true||globalThis.matchMedia?.('(pointer: coarse)').matches===true});
- const green=installLawnShading(surface('grass','#90a17b'));floor(PLOT,green,-.035);floor(PUBLIC_ENTRY,surface('cement','#b9b9af'),-.01);floor(HOUSE_OUTLINE,mat('#d8d3c5'),0);
+ const green=installLawnShading(surface('grass','#90a17b'));floor(PLOT,green,-.035);floor(PUBLIC_ENTRY,surface('cement','#b9b9af'),-.01);floor(HOUSE_OUTLINE,mat('#d8d3c5'),-.001);
  // Keep the apartment datum outside the kitchen. The surveyed kitchen
  // ceiling is 30 mm higher, so the top trim must not pass through the roof.
  if(mode==='walk'||!settings.cutaway){
@@ -98,14 +98,17 @@ export function createHomeScene(settings,{mode='overview',selectedRoom='living',
  }
 
  function roomFloor(room,poly,parent,data){
-  const f=FLOOR_FINISHES.find(f=>f.id===settings.rooms[room.id]?.floor)||FLOOR_FINISHES[0],kind=f.id==='oak'?'wood':f.id==='ordered-wet'?'cement':f.id==='ordered-terrace'?'terrace':'porcelain',m=floor(poly,surface(kind,f.color,{productId:f.productId}),.008,parent,data);m.userData.navigationSurface=true;m.userData.floorFinish=f.id;m.userData.tile=f.tile||null;m.userData.productId=f.productId;
+  // The finished kitchen tile is the production height datum. Keep the
+  // foundation below it and the other rooms at their original finish level.
+  const finishY=room.id==='kitchen'?0:.008,guideY=finishY+.001;
+  const f=FLOOR_FINISHES.find(f=>f.id===settings.rooms[room.id]?.floor)||FLOOR_FINISHES[0],kind=f.id==='oak'?'wood':f.id==='ordered-wet'?'cement':f.id==='ordered-terrace'?'terrace':'porcelain',m=floor(poly,surface(kind,f.color,{productId:f.productId}),finishY,parent,data);m.userData.navigationSurface=true;m.userData.floorFinish=f.id;m.userData.tile=f.tile||null;m.userData.productId=f.productId;
   // Ordered floors shade millimetre-width joints directly on the surface.
   // Keep screen-space guide lines only for the optional trial finishes.
   if(m.material.userData.floorRendering)return;
   const b=polygonBounds(poly),pts=[],sx=f.tile?.[0]||(f.id==='oak'?.16:.8),sz=f.tile?.[1]||.8;
   // Both existing and added paving use the same world-origin tile grid.
-  for(let x=Math.ceil(b.minX/sx)*sx;x<b.maxX;x+=sx)for(let z=b.minZ;z<b.maxZ;z+=.08){if(insidePolygon([x,z+.04],poly))pts.push([x,.009,z],[x,.009,Math.min(z+.08,b.maxZ)]);}
-  if(f.id!=='oak')for(let z=Math.ceil(b.minZ/sz)*sz;z<b.maxZ;z+=sz)for(let x=b.minX;x<b.maxX;x+=.08){if(insidePolygon([x+.04,z],poly))pts.push([x,.009,z],[Math.min(x+.08,b.maxX),.009,z]);}
+  for(let x=Math.ceil(b.minX/sx)*sx;x<b.maxX;x+=sx)for(let z=b.minZ;z<b.maxZ;z+=.08){if(insidePolygon([x,z+.04],poly))pts.push([x,guideY,z],[x,guideY,Math.min(z+.08,b.maxZ)]);}
+  if(f.id!=='oak')for(let z=Math.ceil(b.minZ/sz)*sz;z<b.maxZ;z+=sz)for(let x=b.minX;x<b.maxX;x+=.08){if(insidePolygon([x+.04,z],poly))pts.push([x,guideY,z],[Math.min(x+.08,b.maxX),guideY,z]);}
   lines(pts,f.id==='oak'?'#7b674d':'#8c9188',f.productId?.includes('floor')?.32:.23,parent);
  }
  for(const room of ROOMS){if(room.kind==='garden')continue;const p=new THREE.Group();p.userData.roomId=room.id;group.add(p);roomGroups.set(room.id,p);roomFloor(room,room.polygon,p,{action:'room',roomId:room.id});}

@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 3"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 4"
 
 
 def current_assets():
@@ -90,6 +90,25 @@ def verify_production(manifest):
     require(island["depth"] - island["backFace"] == 300 and island["endDepth"] == 610
             and island["z"] - room["counterDepth"] == 1100 and island["x"] - room["sideDepth"] == 2500,
             "Incorrect island clearance")
+
+
+def verify_heights(scene, manifest, stream):
+    # Static vertices are already in world coordinates, in centimetres.
+    heights = {name: [] for name in ("tile", "counter", "island")}
+    for part in manifest["sections"]:
+        key = part.get("measure")
+        if key not in heights:
+            continue
+        require(not part["action"], "Height datum cannot be animated")
+        stream.seek(part["offset"])
+        data = stream.read(48 * part["vertices"])
+        heights[key].extend(z for z, in struct.iter_unpack("<8xf36x", data))
+    require(all(heights.values()), "Missing height datum in " + scene)
+    floor = max(heights["tile"])
+    for name in ("counter", "island"):
+        bottom, top = [round((f(heights[name]) - floor) * 10, 2) for f in (min, max)]
+        require([bottom, top] == [890, 902], f"{scene} {name} measured {bottom} to {top} mm")
+        print(f"{scene} {name} above tile {bottom} to {top} mm")
 
 
 def verify_tall_run(manifest, raw_mesh):
@@ -170,6 +189,8 @@ def verify_assets():
                         "Invalid triangle index")
                 at += count * 48 + indices * 4
             require(stream.read(1) == b"", "Trailing mesh bytes")
+            if scene in ("kitchen", "home"):
+                verify_heights(scene, manifest, stream)
             if scene == "kitchen":
                 verify_production(manifest)
                 verify_tall_run(manifest, stream)
