@@ -26,6 +26,7 @@ if(includeUnreal){
  }
  selected.add('unreal/Content/StudioData/version.txt');
  selected.add('unreal/Content/StudioData/furniture-catalog.json');
+ selected.add('unreal/Content/StudioData/studio.json');
  const art='unreal/SourceArt/';
  for(const file of ['scans.json','FloorColour.png','RoomProbe.hdr','StoneColour.jpg','WoodColour.jpg'])
   selected.add(art+file);

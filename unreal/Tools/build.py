@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 6"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 7"
 
 
 def current_assets():
@@ -178,6 +178,10 @@ def verify_assets():
             "Furniture catalog missing or incomplete")
     require(len(catalog.get("categories", [])) == 8, "Expected eight furniture categories")
     print(f"furniture catalog: {len(catalog['kinds'])} kinds, {len(catalog['categories'])} categories")
+    studio = json.loads((DATA / "studio.json").read_text(encoding="utf-8"))
+    require(studio.get("format") == "KitchenSimStudio" and studio.get("overlays") and studio.get("rooms"),
+            "Studio overlay/finish manifest missing")
+    print(f"studio overlays: {len(studio['overlays'])} points, {len(studio['rooms'])} rooms")
 
     for scene in ("kitchen", "home", "building"):
         manifest = json.loads((DATA / (scene + ".json")).read_text(encoding="utf-8"))
@@ -195,13 +199,23 @@ def verify_assets():
                     "Unexpected district building ids")
             require(tour.get("levels") == 9 and len(tour.get("floors", [])) == 9, "Tour floors incomplete")
             units = sum(len(f.get("units", [])) for f in tour["floors"])
-            require(units == 43, f"Expected 43 apartment destinations, got {units}")
+            require(units == 44, f"Expected 44 apartment floor slots, got {units}")
+            require(tour.get("unitSlots") == 44 and tour.get("uniqueUnits") == 43,
+                    "Tour unit totals must match the web floor plans")
+            require(any(u.get("number") == 32 and u.get("duplexUpper") for u in tour["floors"][6]["units"]),
+                    "Duplex 32 upper floor slot missing")
             require(tour.get("defaultDestination") == "unit:4:0", "Default tour destination")
             require(any(d.get("id") == "unit:4:0" for d in tour.get("destinations", [])),
                     "Missing apartment 4 destination")
+            require(any(d.get("id") == "unit:32:6" for d in tour.get("destinations", [])),
+                    "Missing duplex 32 upper destination")
             require(any(part.get("shell") for part in manifest["sections"]),
                     "Building export needs shell-tagged exterior parts for district copies")
-            print(f"building tour: {len(district)} buildings, {units} units, "
+            require(any(a["id"].startswith("door:") for a in manifest.get("actions", [])),
+                    "Building tour needs interactive door actions")
+            require(any(f.get("map", {}).get("walls") for f in tour["floors"]),
+                    "Tour map geometry missing")
+            print(f"building tour: {len(district)} buildings, {units} unit slots, "
                   f"{sum(len(f.get('blocks', [])) for f in tour['floors'])} walk blocks")
         if scene == "kitchen":
             require(manifest["paints"] and manifest["stones"] and actions, "Missing kitchen options")

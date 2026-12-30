@@ -11,6 +11,8 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "Serialization/JsonWriter.h"
+#include "UnrealClient.h"
+#include "Misc/DateTime.h"
 
 namespace StudioReader
 {
@@ -92,13 +94,16 @@ void FStudioScene::ClearFurnitureMeshes()
 void FStudioScene::Clear()
 {
     ClearFurnitureMeshes();
+    ClearOverlays();
     for (UProceduralMeshComponent* Shell : DistrictShells) if (Shell) Shell->DestroyComponent();
     DistrictShells.Reset();
     for (FStudioPart& Part : Parts) if (Part.Mesh) Part.Mesh->DestroyComponent();
     for (USpotLightComponent* Lamp : Lamps) if (Lamp) Lamp->DestroyComponent();
     Blocks.Reset(); Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
     Paints.Reset(); Stones.Reset(); District.Reset(); Floors.Reset(); Destinations.Reset();
-    Furniture.Reset(); ShellTemplates.Reset();
+    Furniture.Reset(); ShellTemplates.Reset(); Overlays.Reset();
+    WallFinishes.Reset(); FloorFinishes.Reset(); SavedLayouts.Reset(); Rooms.Reset();
+    UndoStack.Reset(); RedoStack.Reset();
     Host = nullptr; bTourWalk = false; bFurnitureEdit = false; TourFloor = 0; ActiveUnit = INDEX_NONE;
     ActiveDestination.Empty();
 }
@@ -172,6 +177,35 @@ bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
                 {
                     const FValues A = P->AsArray();
                     Unit.Polygon.Add(FVector2D(A[0]->AsNumber(), A[1]->AsNumber()));
+                }
+            }
+        }
+        if (F->HasField(TEXT("map")))
+        {
+            const FObject Map = F->GetObjectField(TEXT("map"));
+            auto ReadPoly = [](const FValues& Ring)
+            {
+                TArray<FVector2D> Out;
+                for (const auto& P : Ring)
+                {
+                    const FValues A = P->AsArray();
+                    if (A.Num() >= 2) Out.Add(FVector2D(A[0]->AsNumber(), A[1]->AsNumber()));
+                }
+                return Out;
+            };
+            if (Map->HasField(TEXT("walls")))
+                for (const auto& Wall : Map->GetArrayField(TEXT("walls")))
+                    Floor.Map.Walls.Add(ReadPoly(Wall->AsArray()));
+            if (Map->HasField(TEXT("doors")))
+            {
+                for (const auto& DoorValue : Map->GetArrayField(TEXT("doors")))
+                {
+                    const FObject D = DoorValue->AsObject();
+                    FStudioMapDoor& Door = Floor.Map.Doors.AddDefaulted_GetRef();
+                    Door.Id = D->GetStringField(TEXT("id"));
+                    Door.bDefaultOpen = !D->HasField(TEXT("defaultOpen")) || D->GetBoolField(TEXT("defaultOpen"));
+                    Door.Closed = ReadPoly(D->GetArrayField(TEXT("closed")));
+                    Door.Open = ReadPoly(D->GetArrayField(TEXT("open")));
                 }
             }
         }
@@ -255,6 +289,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         FStudioAction& Action = Actions.AddDefaulted_GetRef();
         Action.Id = A->GetStringField(TEXT("id"));
         Action.Label = A->GetStringField(TEXT("label"));
+        Action.bDefaultOpen = A->HasField(TEXT("defaultOpen")) && A->GetBoolField(TEXT("defaultOpen"));
         for (const auto& Need : A->GetArrayField(TEXT("needs"))) Action.Dependencies.Add(Need->AsString());
         ActionIds.Add(Action.Id, Actions.Num()-1);
     }
@@ -326,7 +361,14 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
     {
         SpawnDistrictShells();
         LoadFurnitureCatalog();
+        RefreshNamedLayouts();
+        OpenDefaultDoors();
         RefreshFloorVisibility();
+    }
+    if (Id==0 || Id==1)
+    {
+        LoadStudio();
+        RefreshNamedLayouts();
     }
     return !Parts.IsEmpty() && !Views.IsEmpty();
 }
@@ -375,6 +417,8 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
         Lamp->SetLightColor(bNight ? FLinearColor(1,.64,.35) : FLinearColor(1,.85,.69));
         Lamp->SetIntensity(bNight ? 36.f : bSunset ? 23.f : 12.f);
     }
+    ApplyHomeFinishes();
+    SetOverlayVisible();
     return true;
 }
 
@@ -405,6 +449,19 @@ FString FStudioScene::Toggle(int32 Index)
 void FStudioScene::CloseAll()
 {
     for (FStudioAction& A : Actions) A.bOpen = false;
+}
+
+void FStudioScene::OpenDefaultDoors()
+{
+    for (int32 I=0; I<Actions.Num(); ++I)
+    {
+        if (!Actions[I].bDefaultOpen) continue;
+        Actions[I].bOpen = true;
+        Actions[I].Amount = 1.f;
+    }
+    for (FStudioPart& P : Parts)
+        if (P.Action != INDEX_NONE && Actions.IsValidIndex(P.Action) && Actions[P.Action].bDefaultOpen)
+            P.Mesh->SetRelativeTransform(P.Open);
 }
 
 void FStudioScene::Advance(float Delta)
@@ -770,34 +827,37 @@ FString FStudioScene::AddFurniture(AActor* Owner, const FString& KindId, const F
 {
     const FStudioFurnitureKind* Kind = FurnitureCatalog.FindByPredicate([&](const FStudioFurnitureKind& K){ return K.Id == KindId; });
     if (!Kind || !Owner) return TEXT("סוג הריהוט אינו זמין");
+    PushHistory();
     Host = Owner;
     FStudioFurnitureItem& Item = Furniture.AddDefaulted_GetRef();
     Item.Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
     Item.Kind = Kind->Id;
     Item.W = Kind->SizeCm.X; Item.D = Kind->SizeCm.Y; Item.H = Kind->SizeCm.Z;
-    Item.Position = FVector(At.X, At.Y, Kind->BaseCm);
+    const FVector Snapped = SnapFurniture(At);
+    Item.Position = FVector(Snapped.X, Snapped.Y, Kind->BaseCm);
     Item.YawDegrees = 0;
-    if (!CanStandTour(FVector(At.X, At.Y, At.Z))) {
-        // Still allow placement; editor can nudge. Warn via return label.
-    }
     RebuildFurnitureMesh(Item);
     SaveFurnitureLayout(FurnitureScopeKey());
-    return Kind->Label;
+    const FString Hint = PlacementHint(Furniture.Num()-1);
+    return Hint.IsEmpty() ? Kind->Label : Kind->Label + TEXT(" · ") + Hint;
 }
 
 void FStudioScene::RemoveFurniture(int32 Index)
 {
     if (!Furniture.IsValidIndex(Index)) return;
+    PushHistory();
     if (Furniture[Index].Mesh) Furniture[Index].Mesh->DestroyComponent();
     Furniture.RemoveAt(Index);
     SaveFurnitureLayout(FurnitureScopeKey());
 }
 
-void FStudioScene::MoveFurniture(int32 Index, const FVector& At, float YawDegrees)
+void FStudioScene::MoveFurniture(int32 Index, const FVector& At, float YawDegrees, bool bRecord)
 {
     if (!Furniture.IsValidIndex(Index)) return;
+    if (bRecord) PushHistory();
     FStudioFurnitureItem& Item = Furniture[Index];
-    Item.Position = FVector(At.X, At.Y, Item.Position.Z);
+    const FVector Snapped = SnapFurniture(At);
+    Item.Position = FVector(Snapped.X, Snapped.Y, Item.Position.Z);
     Item.YawDegrees = YawDegrees;
     RebuildFurnitureMesh(Item);
     SaveFurnitureLayout(FurnitureScopeKey());
@@ -820,4 +880,405 @@ int32 FStudioScene::PickFurniture(const FVector& Origin, const FVector& Directio
         if (D < Distance) { Distance = D; Target = I; }
     }
     return Target;
+}
+
+TArray<FStudioFurnitureItem> FStudioScene::SnapshotFurniture() const
+{
+    TArray<FStudioFurnitureItem> Copy = Furniture;
+    for (FStudioFurnitureItem& Item : Copy) { Item.Mesh = nullptr; Item.Finish = nullptr; }
+    return Copy;
+}
+
+void FStudioScene::RestoreFurniture(const TArray<FStudioFurnitureItem>& Items)
+{
+    ClearFurnitureMeshes();
+    Furniture = Items;
+    for (FStudioFurnitureItem& Item : Furniture)
+    {
+        Item.Mesh = nullptr;
+        Item.Finish = nullptr;
+        RebuildFurnitureMesh(Item);
+    }
+}
+
+void FStudioScene::PushHistory()
+{
+    UndoStack.Add(SnapshotFurniture());
+    if (UndoStack.Num() > 40) UndoStack.RemoveAt(0);
+    RedoStack.Reset();
+}
+
+bool FStudioScene::UndoFurniture()
+{
+    if (UndoStack.IsEmpty()) return false;
+    RedoStack.Add(SnapshotFurniture());
+    RestoreFurniture(UndoStack.Pop());
+    SaveFurnitureLayout(FurnitureScopeKey());
+    return true;
+}
+
+bool FStudioScene::RedoFurniture()
+{
+    if (RedoStack.IsEmpty()) return false;
+    UndoStack.Add(SnapshotFurniture());
+    RestoreFurniture(RedoStack.Pop());
+    SaveFurnitureLayout(FurnitureScopeKey());
+    return true;
+}
+
+FVector FStudioScene::SnapFurniture(const FVector& At) const
+{
+    FVector P = At;
+    if (!bFurnitureSnap) return P;
+    P.X = FMath::GridSnap(P.X, 5.f);
+    P.Y = FMath::GridSnap(P.Y, 5.f);
+    const FStudioFloor* Floor = CurrentFloor();
+    if (!Floor) return P;
+    for (const FStudioUnit& Unit : Floor->Units)
+    {
+        if (ActiveUnit > 0 && Unit.Number != ActiveUnit) continue;
+        const FVector4& B = Unit.Bounds;
+        auto Near = [&](double Value, double Edge){ return FMath::Abs(Value-Edge) < 18.0; };
+        if (Near(P.X, B.X)) P.X = B.X + 20.f;
+        if (Near(P.X, B.Z)) P.X = B.Z - 20.f;
+        if (Near(P.Y, B.Y)) P.Y = B.Y + 20.f;
+        if (Near(P.Y, B.W)) P.Y = B.W - 20.f;
+    }
+    return P;
+}
+
+FString FStudioScene::PlacementHint(int32 Index) const
+{
+    if (!Furniture.IsValidIndex(Index)) return FString();
+    const FStudioFurnitureItem& Item = Furniture[Index];
+    const FStudioFloor* Floor = CurrentFloor();
+    if (!Floor) return FString();
+    const FStudioUnit* Unit = Floor->Units.FindByPredicate([&](const FStudioUnit& U){
+        return ActiveUnit > 0 ? U.Number == ActiveUnit : true;
+    });
+    if (Unit)
+    {
+        const FVector4& B = Unit->Bounds;
+        if (Item.Position.X < B.X || Item.Position.X > B.Z || Item.Position.Y < B.Y || Item.Position.Y > B.W)
+            return TEXT("הפריט חורג מגבולות הדירה");
+    }
+    for (const FStudioBlock& Block : Floor->Blocks)
+    {
+        const FVector4& B = Block.Bounds;
+        const double Dx = Item.Position.X - FMath::Clamp(Item.Position.X, B.X, B.Z);
+        const double Dy = Item.Position.Y - FMath::Clamp(Item.Position.Y, B.Y, B.W);
+        if (Dx*Dx + Dy*Dy < FMath::Square(FMath::Max(Item.W, Item.D) * .35f))
+            return TEXT("הפריט קרוב לקיר. בדקו מרווח מעבר");
+    }
+    for (int32 I=0; I<Furniture.Num(); ++I)
+    {
+        if (I == Index) continue;
+        const FStudioFurnitureItem& Other = Furniture[I];
+        if (FMath::Abs(Item.Position.X-Other.Position.X) < (Item.W+Other.W)*.45f &&
+            FMath::Abs(Item.Position.Y-Other.Position.Y) < (Item.D+Other.D)*.45f)
+            return TEXT("הפריט חופף לרהיט אחר");
+    }
+    return FString();
+}
+
+void FStudioScene::ResizeFurniture(int32 Index, float Dw, float Dd, float Dh)
+{
+    if (!Furniture.IsValidIndex(Index)) return;
+    PushHistory();
+    FStudioFurnitureItem& Item = Furniture[Index];
+    Item.W = FMath::Clamp(Item.W + Dw, 20.f, 800.f);
+    Item.D = FMath::Clamp(Item.D + Dd, 10.f, 800.f);
+    Item.H = FMath::Clamp(Item.H + Dh, 20.f, 280.f);
+    RebuildFurnitureMesh(Item);
+    SaveFurnitureLayout(FurnitureScopeKey());
+}
+
+void FStudioScene::DuplicateFurniture(int32 Index)
+{
+    if (!Furniture.IsValidIndex(Index) || !Host) return;
+    PushHistory();
+    FStudioFurnitureItem Copy = Furniture[Index];
+    Copy.Id = FGuid::NewGuid().ToString(EGuidFormats::Digits);
+    Copy.Mesh = nullptr; Copy.Finish = nullptr;
+    Copy.Position += FVector(40.f, 40.f, 0.f);
+    Furniture.Add(Copy);
+    RebuildFurnitureMesh(Furniture.Last());
+    SaveFurnitureLayout(FurnitureScopeKey());
+}
+
+void FStudioScene::RefreshNamedLayouts()
+{
+    SavedLayouts.Reset();
+    PersonalVariants.Reset();
+    const FString Dir = SceneId==2
+        ? FPaths::ProjectSavedDir() / TEXT("Furniture/layouts")
+        : FPaths::ProjectSavedDir() / TEXT("Studio/variants");
+    TArray<FString> Files;
+    IFileManager::Get().FindFiles(Files, *(Dir / TEXT("*.json")), true, false);
+    Files.Sort();
+    for (const FString& File : Files)
+    {
+        FStudioNamedLayout Entry{FPaths::GetBaseFilename(File), FurnitureScopeKey()};
+        if (SceneId==2) SavedLayouts.Add(Entry);
+        else PersonalVariants.Add(Entry);
+        if (SavedLayouts.Num()+PersonalVariants.Num() >= 6) break;
+    }
+}
+
+bool FStudioScene::SaveNamedLayout(const FString& Title)
+{
+    const FString Name = Title.TrimStartAndEnd().Left(60);
+    if (Name.IsEmpty()) return false;
+    SaveFurnitureLayout(FurnitureScopeKey());
+    const FString Src = FPaths::ProjectSavedDir() / TEXT("Furniture") / (FurnitureScopeKey() + TEXT(".json"));
+    const FString Dir = FPaths::ProjectSavedDir() / TEXT("Furniture/layouts");
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    FFileHelper::LoadFileToString(LayoutShelfNote, *Src);
+    if (!FFileHelper::SaveStringToFile(LayoutShelfNote, *(Dir / (Name + TEXT(".json"))))) return false;
+    RefreshNamedLayouts();
+    return true;
+}
+
+bool FStudioScene::LoadNamedLayout(int32 Index)
+{
+    if (!SavedLayouts.IsValidIndex(Index)) return false;
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("Furniture/layouts") / (SavedLayouts[Index].Title + TEXT(".json"));
+    FString Json;
+    if (!FFileHelper::LoadFileToString(Json, *Path)) return false;
+    const FString Dest = FPaths::ProjectSavedDir() / TEXT("Furniture") / (FurnitureScopeKey() + TEXT(".json"));
+    if (!FFileHelper::SaveStringToFile(Json, *Dest)) return false;
+    return LoadFurnitureLayout(FurnitureScopeKey());
+}
+
+bool FStudioScene::ExportLayoutFile() const
+{
+    const FString Dir = FPaths::ProjectSavedDir() / TEXT("Studio");
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    return SaveFurnitureLayout(FurnitureScopeKey()) &&
+        IFileManager::Get().Copy(*(Dir / TEXT("furniture-layout.json")),
+            *(FPaths::ProjectSavedDir() / TEXT("Furniture") / (FurnitureScopeKey() + TEXT(".json")))) == COPY_OK;
+}
+
+bool FStudioScene::ImportLayoutFile()
+{
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("Studio/furniture-layout.json");
+    FString Json;
+    if (!FFileHelper::LoadFileToString(Json, *Path)) return false;
+    const FString Dest = FPaths::ProjectSavedDir() / TEXT("Furniture") / (FurnitureScopeKey() + TEXT(".json"));
+    return FFileHelper::SaveStringToFile(Json, *Dest) && LoadFurnitureLayout(FurnitureScopeKey());
+}
+
+void FStudioScene::ClearOverlays()
+{
+    for (FStudioOverlay& Point : Overlays)
+        if (Point.Mesh) { Point.Mesh->DestroyComponent(); Point.Mesh = nullptr; }
+}
+
+bool FStudioScene::LoadStudio()
+{
+    using namespace StudioReader;
+    ClearOverlays();
+    Overlays.Reset(); WallFinishes.Reset(); FloorFinishes.Reset(); Rooms.Reset();
+    if (!Host) return false;
+    const FString Path = FPaths::ProjectContentDir() / TEXT("StudioData/studio.json");
+    FString Json; FObject Root;
+    if (!FFileHelper::LoadFileToString(Json, *Path) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
+        return false;
+    if (Root->HasField(TEXT("solar")))
+    {
+        const FObject Solar = Root->GetObjectField(TEXT("solar"));
+        SolarDate = Solar->GetStringField(TEXT("date"));
+        SolarMinutes = Solar->GetIntegerField(TEXT("minutes"));
+    }
+    for (const auto& Value : Root->GetArrayField(TEXT("rooms")))
+        Rooms.Add(Value->AsObject()->GetStringField(TEXT("he")));
+    auto Palette = [&](const TCHAR* Key, TArray<FStudioFinish>& Out)
+    {
+        for (const auto& Value : Root->GetArrayField(Key))
+        {
+            const FObject Item = Value->AsObject();
+            Out.Add(FStudioFinish{Item->GetStringField(TEXT("he")), StudioReader::Colour(Item), false});
+        }
+    };
+    Palette(TEXT("wallFinishes"), WallFinishes);
+    Palette(TEXT("floorFinishes"), FloorFinishes);
+    for (const auto& Value : Root->GetArrayField(TEXT("overlays")))
+    {
+        const FObject P = Value->AsObject();
+        if (SceneId==0 && !P->GetStringField(TEXT("layer")).StartsWith(TEXT("kitchen"))) continue;
+        if (SceneId==1 && P->GetStringField(TEXT("layer")).StartsWith(TEXT("kitchen"))) continue;
+        FStudioOverlay& Point = Overlays.AddDefaulted_GetRef();
+        Point.Id = P->GetStringField(TEXT("id"));
+        Point.Label = P->GetStringField(TEXT("label"));
+        Point.Kind = P->GetStringField(TEXT("kind"));
+        Point.Layer = P->GetStringField(TEXT("layer"));
+        Point.Room = P->GetStringField(TEXT("room"));
+        Point.bMep = P->GetBoolField(TEXT("mep"));
+        Point.Position = Triple(P->GetArrayField(TEXT("position")));
+        Point.Mesh = NewObject<UProceduralMeshComponent>(Host);
+        Host->AddInstanceComponent(Point.Mesh);
+        Point.Mesh->SetupAttachment(Host->GetRootComponent());
+        Point.Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        TArray<FVector> V = {{-6,-6,0},{6,-6,0},{6,6,0},{-6,6,0},{-6,-6,8},{6,-6,8},{6,6,8},{-6,6,8}};
+        TArray<int32> Tri = {0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7};
+        TArray<FVector> N; N.Init(FVector::UpVector, 8);
+        TArray<FVector2D> UV; UV.Init(FVector2D::ZeroVector, 8);
+        TArray<FProcMeshTangent> Tan; Tan.Init(FProcMeshTangent(1,0,0), 8);
+        const FColor Tint = Point.Layer.Contains(TEXT("water")) ? FColor(40,120,200) :
+            Point.Layer.Contains(TEXT("lighting")) ? FColor(230,190,70) :
+            Point.bMep ? FColor(40,90,160) : FColor(200,70,50);
+        TArray<FColor> C; C.Init(Tint, 8);
+        Point.Mesh->CreateMeshSection(0, V, Tri, N, UV, C, Tan, false);
+        Point.Mesh->SetRelativeLocation(Point.Position);
+        Point.Mesh->RegisterComponent();
+        Point.Mesh->SetVisibility(false);
+    }
+    return !Overlays.IsEmpty();
+}
+
+void FStudioScene::SetOverlayVisible()
+{
+    for (FStudioOverlay& Point : Overlays)
+    {
+        if (!Point.Mesh) continue;
+        const bool bShow =
+            (bElectrical && Point.Layer.Contains(TEXT("electrical"))) ||
+            (bWater && Point.Layer.Contains(TEXT("water"))) ||
+            (bLighting && Point.Layer.Contains(TEXT("lighting"))) ||
+            (bMep && Point.bMep);
+        Point.Mesh->SetVisibility(bShow);
+    }
+}
+
+void FStudioScene::ApplyHomeFinishes()
+{
+    if (SceneId != 1) return;
+    const FLinearColor Wall = WallFinishes.IsValidIndex(WallFinish) ? WallFinishes[WallFinish].Tint : FLinearColor::White;
+    const FLinearColor Floor = FloorFinishes.IsValidIndex(FloorFinish) ? FloorFinishes[FloorFinish].Tint : FLinearColor::White;
+    for (FStudioPart& P : Parts)
+    {
+        if (!P.Finish) continue;
+        if (P.Family == TEXT("plaster")) P.Finish->SetVectorParameterValue(TEXT("Tint"), Wall);
+        if (P.Family == TEXT("floor") || P.Family == TEXT("wood")) P.Finish->SetVectorParameterValue(TEXT("Tint"), Floor);
+    }
+}
+
+FString FStudioScene::PlanningReport() const
+{
+    FString Text = TEXT("דוח תכנון · Kitchen Sim\n");
+    Text += FString::Printf(TEXT("חדרים: %d · נקודות שירות: %d\n"), Rooms.Num(), Overlays.Num());
+    int32 Electrical=0, Water=0, Lighting=0, Mep=0;
+    for (const FStudioOverlay& P : Overlays)
+    {
+        Electrical += P.Layer.Contains(TEXT("electrical"));
+        Water += P.Layer.Contains(TEXT("water"));
+        Lighting += P.Layer.Contains(TEXT("lighting"));
+        Mep += P.bMep;
+    }
+    Text += FString::Printf(TEXT("חשמל %d · מים %d · תאורה %d · קבלן %d\n"), Electrical, Water, Lighting, Mep);
+    Text += FString::Printf(TEXT("שמש %s · %02d:%02d\n"), *SolarDate, SolarMinutes/60, SolarMinutes%60);
+    Text += FString::Printf(TEXT("פריטי ריהוט בעריכה: %d\n"), Furniture.Num());
+    for (const FString& Room : Rooms) Text += TEXT("• ") + Room + TEXT("\n");
+    return Text;
+}
+
+FString FStudioScene::CapturePhoto()
+{
+    const FString Dir = FPaths::ProjectSavedDir() / TEXT("Studio");
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    const FString Name = FString::Printf(TEXT("KitchenSim-%s"), *FDateTime::Now().ToString(TEXT("%Y%m%d-%H%M%S")));
+    const FString Path = Dir / (Name + TEXT(".png"));
+    FScreenshotRequest::RequestScreenshot(Path, false, false);
+    return Path;
+}
+
+bool FStudioScene::SolarAim(FRotator& OutSun, float& OutIntensity, float& OutSky) const
+{
+    // NOAA solar position at Ofakim, matching src/solar-lighting.mjs.
+    TArray<FString> Parts;
+    SolarDate.ParseIntoArray(Parts, TEXT("-"));
+    const int32 Year = Parts.Num()==3 ? FCString::Atoi(*Parts[0]) : 2026;
+    const int32 Month = Parts.Num()==3 ? FCString::Atoi(*Parts[1]) : 5;
+    const int32 Day = Parts.Num()==3 ? FCString::Atoi(*Parts[2]) : 15;
+    const FDateTime Date(FMath::Clamp(Year,2000,2099), FMath::Clamp(Month,1,12), FMath::Clamp(Day,1,28));
+    const int32 Doy = Date.GetDayOfYear();
+    const int32 Days = FDateTime::DaysInYear(Date.GetYear());
+    const float Lat=31.31f, Lon=34.62f, North=135.f;
+    const float Offset = (Date.GetMonth()>=4 && Date.GetMonth()<=10) ? 3.f : 2.f;
+    const float Hour = SolarMinutes / 60.f;
+    const float Gamma = 2.f * PI / float(Days) * (Doy - 1 + (Hour - 12.f) / 24.f);
+    const float Eq = 229.18f * (0.000075f + 0.001868f * FMath::Cos(Gamma) - 0.032077f * FMath::Sin(Gamma)
+        - 0.014615f * FMath::Cos(2*Gamma) - 0.040849f * FMath::Sin(2*Gamma));
+    const float Decl = 0.006918f - 0.399912f * FMath::Cos(Gamma) + 0.070257f * FMath::Sin(Gamma)
+        - 0.006758f * FMath::Cos(2*Gamma) + 0.000907f * FMath::Sin(2*Gamma)
+        - 0.002697f * FMath::Cos(3*Gamma) + 0.00148f * FMath::Sin(3*Gamma);
+    const float Ha = (SolarMinutes + Eq + 4.f * Lon - 60.f * Offset) / 4.f - 180.f;
+    const float LatR = FMath::DegreesToRadians(Lat), HaR = FMath::DegreesToRadians(Ha);
+    const float Elev = FMath::RadiansToDegrees(FMath::Asin(FMath::Clamp(
+        FMath::Sin(LatR)*FMath::Sin(Decl)+FMath::Cos(LatR)*FMath::Cos(Decl)*FMath::Cos(HaR), -1.f, 1.f)));
+    float Az = FMath::RadiansToDegrees(FMath::Atan2(FMath::Sin(HaR),
+        FMath::Cos(HaR)*FMath::Sin(LatR)-FMath::Tan(Decl)*FMath::Cos(LatR))) + 180.f;
+    Az = FMath::Fmod(Az + 360.f, 360.f);
+    const float Rel = FMath::DegreesToRadians(Az - North);
+    const float ElevR = FMath::DegreesToRadians(Elev);
+    OutSun = FRotator(-FMath::Max(8.f, Elev), FMath::RadiansToDegrees(Rel) + 180.f, 0.f);
+    const float Amount = FMath::Clamp(FMath::Sin(ElevR), 0.f, 1.f);
+    OutIntensity = Amount > 0.f ? 4.2f * FMath::Sqrt(Amount) : 0.12f;
+    OutSky = Amount > 0.f ? 1.42f : 0.31f;
+    return true;
+}
+
+bool FStudioScene::SavePersonalVariant(const FString& Title)
+{
+    const FString Name = Title.TrimStartAndEnd().Left(60);
+    if (Name.IsEmpty() || (SceneId!=0 && SceneId!=1)) return false;
+    TSharedRef<FJsonObject> Root = MakeShared<FJsonObject>();
+    Root->SetStringField(TEXT("format"), TEXT("KitchenSimVariant"));
+    Root->SetNumberField(TEXT("scene"), SceneId);
+    Root->SetNumberField(TEXT("lower"), Lower);
+    Root->SetNumberField(TEXT("upper"), Upper);
+    Root->SetNumberField(TEXT("stone"), Stone);
+    Root->SetNumberField(TEXT("wall"), WallFinish);
+    Root->SetNumberField(TEXT("floor"), FloorFinish);
+    Root->SetStringField(TEXT("solarDate"), SolarDate);
+    Root->SetNumberField(TEXT("solarMinutes"), SolarMinutes);
+    Root->SetBoolField(TEXT("electrical"), bElectrical);
+    Root->SetBoolField(TEXT("water"), bWater);
+    Root->SetBoolField(TEXT("lighting"), bLighting);
+    Root->SetBoolField(TEXT("mep"), bMep);
+    FString Json;
+    const TSharedRef<TJsonWriter<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>> Writer =
+        TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Json);
+    FJsonSerializer::Serialize(Root, Writer);
+    const FString Dir = FPaths::ProjectSavedDir() / TEXT("Studio/variants");
+    IFileManager::Get().MakeDirectory(*Dir, true);
+    if (!FFileHelper::SaveStringToFile(Json, *(Dir / (Name + TEXT(".json"))))) return false;
+    RefreshNamedLayouts();
+    return true;
+}
+
+bool FStudioScene::LoadPersonalVariant(int32 Index)
+{
+    if (!PersonalVariants.IsValidIndex(Index)) return false;
+    const FString Path = FPaths::ProjectSavedDir() / TEXT("Studio/variants") / (PersonalVariants[Index].Title + TEXT(".json"));
+    FString Json;
+    TSharedPtr<FJsonObject> Root;
+    if (!FFileHelper::LoadFileToString(Json, *Path) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
+        return false;
+    Lower = Root->GetIntegerField(TEXT("lower"));
+    Upper = Root->GetIntegerField(TEXT("upper"));
+    Stone = Root->GetIntegerField(TEXT("stone"));
+    WallFinish = Root->GetIntegerField(TEXT("wall"));
+    FloorFinish = Root->GetIntegerField(TEXT("floor"));
+    SolarDate = Root->GetStringField(TEXT("solarDate"));
+    SolarMinutes = Root->GetIntegerField(TEXT("solarMinutes"));
+    bElectrical = Root->GetBoolField(TEXT("electrical"));
+    bWater = Root->GetBoolField(TEXT("water"));
+    bLighting = Root->GetBoolField(TEXT("lighting"));
+    bMep = Root->GetBoolField(TEXT("mep"));
+    SetOverlayVisible();
+    ApplyHomeFinishes();
+    return true;
 }

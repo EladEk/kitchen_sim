@@ -1,3 +1,32 @@
+# Kitchen Sim • Unreal parity follow-up (doors / map / studio) • 2026-12-30
+
+## Released source
+
+- Branch `cursor/unreal-parity-followup-b27a`, rebased onto `main` after PR #31 merged.
+- Web floor plans for building 4102 have **44 floor slots** and **43 unique apartment numbers**. Duplex 32 occupies floors 5 and 6; floor 6 `uniqueUnitCount` is 5 because the directory counts the duplex once. Unreal now exports all 44 slots, including `unit:32:6`.
+- Asset pipeline revision **7**: interactive district doors, vector floor maps, `studio.json` rooms/finishes/MEP overlays/solar defaults.
+- Native UI: door open/close in the walk, painted tour map with pose, furniture move/resize/snap/clearance/undo/named layouts/import-export, home finishes, kitchen/home service overlays, sun by date and time, personal variants, planning report, photo capture. Version **1.0.3 / 185**.
+- Hebrew fonts remain `EFontLoadingPolicy::LazyLoad`. Web app untouched.
+
+## Verification
+
+- Committed source before checks (`b7e9f95`). Regenerated StudioData (`geometry 1 • revision 7`).
+- Live web inventory: floors 0–8 slots `4+6+6+6+6+6+6+2+2 = 44`, unique numbers 43, duplex 32 on floor 6.
+- `node --test scripts/unreal/tour.test.mjs` — 5/5.
+- `python3 unreal/Tools/build.py --verify` — 8 buildings, **44 unit slots**, 58 furniture kinds, 156 studio overlays, 391 door actions, tour map walls on every floor.
+- `python3 unreal/Tools/test_build.py` — four launcher tests.
+- `npm test` — 199/199.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-185-Clean.zip` (83,635,664 bytes, SHA-256 `34174947b12decc7e28078f421dad6161caa1b2285b210a87ff9834e6e7287c0`) includes revision-7 StudioData, `furniture-catalog.json`, `studio.json`, and `unreal/PARITY.md`.
+- PR #31 merged to `main` as `453ee64`. This follow-up is rebased onto `main`.
+- No UE 5.9 Windows worker connected; APK not packaged.
+
+## Remaining work
+
+- UE 5.9 Windows package for APK 1.0.3 (185) and GitHub prerelease when a worker is available.
+- Yard fence editor, security camera planner, kitchen plan/elevation sheets.
+- On-device: Mali mid-range frame time; duplex stair continuous height.
+
+---
 # Kitchen Sim • Unreal full parity (district / walk / furniture) • 2026-12-30
 
 ## Released source

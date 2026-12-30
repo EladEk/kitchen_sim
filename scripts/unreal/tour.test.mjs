@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {tourManifest,furnitureCatalog,tourViews,districtMembers} from './tour.mjs';
+import {studioManifest} from './studio.mjs';
 import {DISTRICT} from '../../public-view/district-layout.mjs';
 import {FURNITURE_TYPES} from '../../public-view/apartment-editing.mjs';
 
@@ -25,8 +26,12 @@ test('tour manifest covers nine floors, units, lifts and walk blocks',()=>{
   assert.equal(tour.district.length,8);
   assert.equal(tour.defaultDestination,'unit:4:0');
   const unitCount=tour.floors.reduce((n,f)=>n+f.units.length,0);
-  assert.equal(unitCount,43);
+  assert.equal(unitCount,44);
+  assert.equal(tour.unitSlots,44);
+  assert.equal(tour.uniqueUnits,43);
+  assert.ok(tour.floors[6].units.some(u=>u.number===32&&u.duplexUpper));
   assert.ok(tour.destinations.some(d=>d.id==='unit:4:0'));
+  assert.ok(tour.destinations.some(d=>d.id==='unit:32:6'));
   assert.ok(tour.destinations.some(d=>d.id==='floor:8'));
   for (const floor of tour.floors) {
     assert.ok(floor.blocks.length>50,`floor ${floor.level} blocks`);
@@ -35,7 +40,8 @@ test('tour manifest covers nine floors, units, lifts and walk blocks',()=>{
     assert.equal(floor.elevation,floor.level*tour.storey);
   }
   const duplex=tour.floors.flatMap(f=>f.units).filter(u=>u.duplex);
-  assert.ok(duplex.some(u=>u.number===32));
+  assert.equal(duplex.filter(u=>u.number===32).length,2);
+  assert.ok(tour.floors[0].blocks.some(b=>b.action.startsWith('door:')));
 });
 
 test('furniture catalog mirrors the web editor kinds and categories',()=>{
@@ -44,6 +50,18 @@ test('furniture catalog mirrors the web editor kinds and categories',()=>{
   assert.equal(catalog.kinds.length,Object.keys(FURNITURE_TYPES).length);
   assert.equal(catalog.categories.length,8);
   assert.ok(catalog.kinds.every(k=>k.he&&k.size.length===3&&k.category));
+});
+
+test('studio manifest carries rooms, finishes and service overlays from web sources',()=>{
+  const studio=studioManifest();
+  assert.equal(studio.format,'KitchenSimStudio');
+  assert.ok(studio.rooms.length>=10);
+  assert.ok(studio.overlays.some(p=>p.layer==='electrical'));
+  assert.ok(studio.overlays.some(p=>p.layer==='water'));
+  assert.ok(studio.overlays.some(p=>p.layer==='lighting'));
+  assert.ok(studio.overlays.some(p=>p.mep));
+  assert.ok(studio.wallFinishes.length>=3&&studio.floorFinishes.length>=3);
+  assert.equal(studio.solar.date.length,10);
 });
 
 test('tour views include orbit cameras and a walkable apartment start',()=>{

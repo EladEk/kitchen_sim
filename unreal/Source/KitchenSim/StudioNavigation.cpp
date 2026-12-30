@@ -63,7 +63,22 @@ void AStudioPawn::TouchDown(ETouchIndex::Type Which,FVector Position)
     bPressed[I]=true;
     Finger[I]=FVector2D(Position.X,Position.Y);
     if (I==0) { StartPoint=Finger[0]; bDragged=false; }
-    if (bPressed[0] && bPressed[1]) { bDragged=true; Travel=FVector2D::ZeroVector; }
+    if (bPressed[0] && bPressed[1]) { bDragged=true; Travel=FVector2D::ZeroVector; bFurnitureDrag=false; }
+    if (I==0 && Studio.bFurnitureEdit)
+    {
+        APlayerController* PC=Cast<APlayerController>(GetController());
+        FVector Origin,Direction;
+        if (PC && PC->DeprojectScreenPositionToWorld(Position.X,Position.Y,Origin,Direction))
+        {
+            const int32 FurnitureId=Studio.PickFurniture(Origin,Direction);
+            if (FurnitureId!=INDEX_NONE)
+            {
+                SelectedFurniture=FurnitureId;
+                bFurnitureDrag=true;
+                Studio.PushHistory();
+            }
+        }
+    }
 }
 
 void AStudioPawn::TouchDrag(ETouchIndex::Type Which,FVector Position)
@@ -75,7 +90,23 @@ void AStudioPawn::TouchDrag(ETouchIndex::Type Which,FVector Position)
     int32 Width=0,Height=0;
     if (PC) PC->GetViewportSize(Width,Height);
     const double Scale=1./FMath::Max(360,Height);
-    if (bPressed[0] && bPressed[1])
+    if (bFurnitureDrag && Studio.bFurnitureEdit && Studio.Furniture.IsValidIndex(SelectedFurniture))
+    {
+        APlayerController* DragPC=Cast<APlayerController>(GetController());
+        FVector Origin,Direction;
+        if (DragPC && DragPC->DeprojectScreenPositionToWorld(P.X,P.Y,Origin,Direction) && FMath::Abs(Direction.Z)>0.02)
+        {
+            const float PlaneZ = bWalk ? Destination.Z - Studio.EyeHeightCm : 0.f;
+            const float HitT = (PlaneZ - Origin.Z) / Direction.Z;
+            if (HitT > 0)
+            {
+                const FVector Hit = Origin + Direction * HitT;
+                FStudioFurnitureItem& Item = Studio.Furniture[SelectedFurniture];
+                Studio.MoveFurniture(SelectedFurniture, Hit, Item.YawDegrees, false);
+            }
+        }
+    }
+    else if (bPressed[0] && bPressed[1])
     {
         const double Before=FVector2D::Distance(Finger[I],Finger[1-I]);
         const double After=FVector2D::Distance(P,Finger[1-I]);
@@ -108,26 +139,38 @@ void AStudioPawn::TouchUp(ETouchIndex::Type Which,FVector Position)
     if (I>1 || !bPressed[I]) return;
     bPressed[I]=false;
     Travel=FVector2D::ZeroVector;
+    if (I==0 && bFurnitureDrag)
+    {
+        bFurnitureDrag=false;
+        if (Studio.Furniture.IsValidIndex(SelectedFurniture))
+            ShowMessage(Studio.PlacementHint(SelectedFurniture).IsEmpty()
+                ? Studio.Furniture[SelectedFurniture].Kind
+                : Studio.PlacementHint(SelectedFurniture));
+        DrawInterface();
+        return;
+    }
     if (I!=0 || !bReady || bDragged || bPressed[1]) return;
     if (bClean) { bClean=false; DrawInterface(); return; }
     APlayerController* PC=Cast<APlayerController>(GetController());
     FVector Origin,Direction;
     if (PC && PC->DeprojectScreenPositionToWorld(Position.X,Position.Y,Origin,Direction))
     {
-        if (Studio.bFurnitureEdit)
+        if (Studio.bFurnitureEdit && SelectedFurniture!=INDEX_NONE && FMath::Abs(Direction.Z)>0.02)
         {
-            const int32 FurnitureId=Studio.PickFurniture(Origin,Direction);
-            if (FurnitureId!=INDEX_NONE)
+            const float PlaneZ = bWalk ? Destination.Z - Studio.EyeHeightCm : 0.f;
+            const float HitT = (PlaneZ - Origin.Z) / Direction.Z;
+            if (HitT > 0)
             {
-                SelectedFurniture=FurnitureId;
-                ShowMessage(Studio.Furniture[FurnitureId].Kind);
+                Studio.MoveFurniture(SelectedFurniture, Origin+Direction*HitT,
+                    Studio.Furniture[SelectedFurniture].YawDegrees);
+                ShowMessage(Studio.PlacementHint(SelectedFurniture));
                 DrawInterface();
                 return;
             }
         }
         const int32 Id=Studio.Pick(Origin,Direction);
-        if (Id!=INDEX_NONE) { ShowMessage(Studio.Toggle(Id)); if (Panel==4) DrawInterface(); }
-        else if (Panel!=0 && Panel!=6 && Panel!=7 && Panel!=8) { Panel=0; DrawInterface(); }
+        if (Id!=INDEX_NONE) { ShowMessage(Studio.Toggle(Id)); if (Panel==4 || bShowMap) DrawInterface(); }
+        else if (Panel!=0 && Panel!=6 && Panel!=7 && Panel!=8 && Panel!=9 && Panel!=10) { Panel=0; DrawInterface(); }
     }
 }
 
