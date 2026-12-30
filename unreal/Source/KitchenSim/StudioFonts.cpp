@@ -47,7 +47,11 @@ TSharedRef<const FCompositeFont> KitchenComposite()
 
         // Any other missing glyph (punctuation shared with Hebrew UI) can fall back.
         Font->FallbackTypeface.Typeface = HebrewTypeface;
+        // MakeDirty() is editor-only; Android game builds only expose HistoryRevision.
+        ++Font->HistoryRevision;
+#if WITH_EDITORONLY_DATA
         Font->MakeDirty();
+#endif
         UE_LOG(LogTemp, Log, TEXT("KitchenSim: Hebrew UI font loaded from %s"), *Regular);
     }
     else
