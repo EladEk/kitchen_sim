@@ -11,7 +11,7 @@
 - Windows UE 5.9 (`C:\Users\elad_\Epic Games\UE_5.9`) built the APK from `339ab70`: verify then `Build-Android.bat` succeeded. Package `com.eladek.kitchensim`, versionCode 183, versionName 1.0.1, arm64-v8a, debug-signed v2.
 - Draft prerelease [Kitchen Sim for Android 1.0.1 (183)](https://github.com/EladEk/kitchen_sim/releases/tag/untagged-cc93a7acc9764d2977cf) holds `KitchenSim-arm64.apk`: 226,791,863 bytes, SHA-256 `b6a39ac57f92bc5da7049e44ca8ab66e4b7a519c93c6f6783e5f17e6389b963e`. The downloaded asset matches that hash and contains `lib/arm64-v8a/libUnreal.so` plus `assets/main.obb.png`.
 - The 182 draft release was left in place.
-- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-183-Clean.zip` (82,430,072 bytes, SHA-256 `23293615d43218339c0f181774ac63af245078fa4ca3cba1442111b33c0404db`) includes Hebrew fonts, revision-5 StudioData and `StudioFonts.cpp`. ZIP integrity passed, and `python3 unreal/Tools/build.py --verify` passed from a fresh extraction.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-183-Clean.zip` (82,430,071 bytes, SHA-256 `5db190e6ad8571072750d7c2e142d190225326b2a977553a5e2edaac60db312b`) includes Hebrew fonts, revision-5 StudioData and `StudioFonts.cpp`. ZIP integrity passed, and `python3 unreal/Tools/build.py --verify` passed from a fresh extraction.
 
 ## Remaining work
 
