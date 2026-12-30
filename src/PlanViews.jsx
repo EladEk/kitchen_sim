@@ -50,7 +50,7 @@ export function Elevation({settings,onSelect,onElectricalSelect,wall='long',zoom
     <rect x={x+(bay-980)/2} y={above(1800)} width="980" height="1650" fill="#b4b9b0" stroke="#7d8377" strokeWidth="6"/>
     <line x1={x+bay/2} x2={x+bay/2} y1={above(1800)} y2={above(150)} stroke="#657265" strokeWidth="10"/>
     {[3,5,7].map(n=><line key={n} x1={x+50} x2={x+bay-50} y1={above(n*10)} y2={above(n*10)} stroke="#6c7669" strokeWidth="8"/>)}
-   </>:<Unit m={m} x={x} y={above(R.split)} w={m.w} h={R.split-R.plinth} fill={b} selected={settings.selected} onSelect={onSelect} label={settings.labels?(settings.lang==='he'?m.he:'Pantry'):null}/>}
+   </>:<Unit m={m} x={x} y={above(R.split)} w={m.w} h={R.split-R.plinth} fill={b} selected={settings.selected} onSelect={onSelect} label={settings.labels?(settings.lang==='he'?'מזווה':'Pantry'):null}/>}
   </g>;
  };
  const h=settings.lang==='he';
