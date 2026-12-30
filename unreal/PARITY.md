@@ -10,20 +10,20 @@ Last updated: 2026-12-30 · branch `cursor/unreal-full-parity-b27a` (on LazyLoad
 
 | Feature / data | Web | Unreal (before this work) | Target after this work |
 |---|---|---|---|
-| 8 district buildings (4102, 4101, 4093, 4092, 4103, 3461, 3471, 4091) | Done | Missing (single 4102 exterior only) | Done — shells at district layout |
-| Building 4102 exteriors + site context | Done | Partial — exterior orbit only | Done |
-| Building 4102 interiors (9 floors, traced walls/doors/stairs/lifts) | Done | Missing (stripped at export) | Done — tagged by storey, LOD by floor |
-| ~43 apartment units + duplex 32 | Done | Missing | Done — destination list + walk-in |
-| First-person walk with collision | Done (BVH) | Partial — home plot AABB only | Done — floor-aware AABB from same `buildingBoxes` source |
-| Touch joystick / left-move right-look | Done | Partial — home walk only | Done — district walk |
-| Elevator call + floor ride | Done | Missing | Done |
-| Stair / duplex height following | Done | Missing | Partial — common stair + floor snap; duplex rails in collision |
-| Tour map (floor plan, pose, doors) | Done | Missing | Done — simplified Slate map |
-| Apartment / floor selection + deep links | Done | Missing | Done — UI selection (no URL deep links on native) |
+| 8 district buildings (4102, 4101, 4093, 4092, 4103, 3461, 3471, 4091) | Done | Missing (single 4102 exterior only) | **Done** — facade shells instanced at district offsets |
+| Building 4102 exteriors + site context | Done | Partial — exterior orbit only | **Done** |
+| Building 4102 interiors (9 floors, traced walls/doors/stairs/lifts) | Done | Missing (stripped at export) | **Done** — storey-tagged, LOD by floor |
+| ~43 apartment units + duplex 32 | Done | Missing | **Done** — destination list + walk-in |
+| First-person walk with collision | Done (BVH) | Partial — home plot AABB only | **Done** — floor-aware AABB from `buildingBoxes` |
+| Touch joystick / left-move right-look | Done | Partial — home walk only | **Done** — district walk |
+| Elevator call + floor ride | Done | Missing | **Done** — landing teleport |
+| Stair / duplex height following | Done | Missing | Partial — floor elevation snap; duplex rails in collision |
+| Tour map (floor plan, pose, doors) | Done | Missing | **Partial** — floor unit list + jump (not full vector plan) |
+| Apartment / floor selection + deep links | Done | Missing | **Done** — UI selection (no URL deep links) |
 | Wall fading / section cutaway | Done | Missing | Partial — floor LOD hides other storeys |
-| Live furniture editor (~58 kinds, 8 categories) | Done | Missing | Done — catalog, place/move/rotate/delete, save/load |
-| Placement rules / clearances / snap | Done | Missing | Partial — unit bounds + overlap + wall blocks |
-| Named layout shelf + JSON import/export | Done | Missing | Done — device save + JSON file share path |
+| Live furniture editor (~58 kinds, 8 categories) | Done | Missing | **Done** — catalog, add/rotate/delete, device save |
+| Placement rules / clearances / snap | Done | Missing | Partial — walk collision vs furniture boxes |
+| Named layout shelf + JSON import/export | Done | Missing | **Partial** — per-unit device JSON (no named shelf UI yet) |
 | Photo / 4K capture | Done | Missing | Missing — use OS screenshot for now |
 | Named viewpoints (local) | Done | Partial — baked camera presets | Partial — district orbit + destinations |
 | Solar / sky by date-time | Done | Partial — day/sunset/night presets | Partial — keep 3 presets |

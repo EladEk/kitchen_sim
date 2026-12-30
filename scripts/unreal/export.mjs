@@ -161,13 +161,14 @@ async function building() {
   buildBuildingContext({group,resources,settings,mode:'walk'});
   group.traverse(o=>{
     const part=o.userData.part||'';
-    if (/building-unit-label|building-apartment-highlight/.test(part)||o.userData.furnitureRender) o.visible=false;
+    // Drop labels, furniture, and service overlays — native overlays come later.
+    if (/building-unit-label|building-apartment-highlight|electrical-|water-|hvac-|safe-vent|annotation|highlight|marker/
+      .test(part)||o.userData.furnitureRender||o.userData.serviceLayer) o.visible=false;
     if (!o.isMesh) return;
     const level=o.userData.level??o.userData.buildingFloor;
     o.userData.exportStorey=Number.isInteger(level)?level:-1;
-    // Facade / site / envelope stay visible on every floor and are instanced
-    // for the other seven district buildings at load time.
-    o.userData.exportShell=o.userData.exterior!==false&&!/interior-wall|interior-floor|interior-ceiling|building-unit-finish/.test(part);
+    // Only true facade/balcony/roof shells are instanced across the district.
+    o.userData.exportShell=/^building-(facade|balcony|roof|parapet)/.test(part)||/^lobby-entry/.test(part);
   });
   const tour=tourManifest();
   // Door meshes are not yet motion-captured for Unreal; keep door boxes as
