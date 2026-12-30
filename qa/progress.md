@@ -14,7 +14,9 @@
 - `node --test scripts/unreal/tour.test.mjs` — 4/4.
 - `python3 unreal/Tools/build.py --verify` — kitchen/home/building + 8-building tour + 43 units + 58 furniture kinds.
 - `python3 unreal/Tools/test_build.py` — four launcher tests.
-- `npm test` — see follow-up commit notes.
+- `npm test` — 199/199.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-184-Clean.zip` (83,610,310 bytes, SHA-256 `a117c6b9148e172c29fa0f20f2484429d042d16b4800857c834ebfa0824caec6`) includes revision-6 StudioData, `furniture-catalog.json`, and `unreal/PARITY.md`.
+- PR: https://github.com/EladEk/kitchen_sim/pull/31 (stacked on #30).
 
 ## Remaining work
 
