@@ -8,7 +8,7 @@
 
 ## Verification
 
-- Committed the LazyLoad source change before checks. `python3 unreal/Tools/build.py --verify` and `npm test` are recorded after this commit.
+- Committed the LazyLoad source change before checks. `python3 unreal/Tools/build.py --verify` passed, including staged Noto Sans Hebrew fonts. Four launcher tests passed. `npm test` passed 199/199.
 - Windows UE 5.9 reproduced the Inline assert on `-game`, then stayed up after LazyLoad and logged Hebrew font load. The rebuilt APK was published as prerelease [Kitchen Sim for Android 1.0.1 (183)](https://github.com/EladEk/kitchen_sim/releases/tag/android-1.0.1-183): `KitchenSim-arm64.apk`, 226,791,903 bytes, SHA-256 `c28a754dffa68feb3ca8d6327d01adea12e30694e5697e93a9c0a2ca7900e359`. Package `com.eladek.kitchensim`, versionCode 183, versionName 1.0.1, arm64-v8a.
 - The earlier crashing draft asset (SHA-256 `b6a39ac57f92bc5da7049e44ca8ab66e4b7a519c93c6f6783e5f17e6389b963e`) was replaced. The 182 draft was left unchanged.
 - Clean package from the pre-LazyLoad notes: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-183-Clean.zip` (82,430,071 bytes, SHA-256 `5db190e6ad8571072750d7c2e142d190225326b2a977553a5e2edaac60db312b`).
