@@ -42,6 +42,9 @@ test('tour manifest covers nine floors, units, lifts and walk blocks',()=>{
   const duplex=tour.floors.flatMap(f=>f.units).filter(u=>u.duplex);
   assert.equal(duplex.filter(u=>u.number===32).length,2);
   assert.ok(tour.floors[0].blocks.some(b=>b.action.startsWith('door:')));
+  assert.ok(tour.floors.every(f=>f.stair?.rect?.length===4));
+  assert.ok(tour.floors[5].duplex?.longFlight?.length===4);
+  assert.ok(tour.floors[6].duplex?.shortFlight?.length===4);
 });
 
 test('furniture catalog mirrors the web editor kinds and categories',()=>{
@@ -62,6 +65,14 @@ test('studio manifest carries rooms, finishes and service overlays from web sour
   assert.ok(studio.overlays.some(p=>p.mep));
   assert.ok(studio.wallFinishes.length>=3&&studio.floorFinishes.length>=3);
   assert.equal(studio.solar.date.length,10);
+  assert.equal(studio.version,2);
+  assert.ok(studio.yard?.defaults?.shed?.w>1.8);
+  assert.ok(studio.yard.fenceRuns.length>=4);
+  assert.equal(studio.cameras.defaults.length,3);
+  assert.ok(studio.cameras.targets.length>=10);
+  assert.ok(studio.kitchenSheet.long.length>=6);
+  assert.ok(studio.kitchenSheet.short.length>=4);
+  assert.equal(studio.kitchenSheet.room.long,5550);
 });
 
 test('tour views include orbit cameras and a walkable apartment start',()=>{

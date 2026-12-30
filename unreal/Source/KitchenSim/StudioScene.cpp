@@ -95,17 +95,24 @@ void FStudioScene::Clear()
 {
     ClearFurnitureMeshes();
     ClearOverlays();
+    ClearYardMeshes();
+    ClearCameraMeshes();
     for (UProceduralMeshComponent* Shell : DistrictShells) if (Shell) Shell->DestroyComponent();
     DistrictShells.Reset();
     for (FStudioPart& Part : Parts) if (Part.Mesh) Part.Mesh->DestroyComponent();
     for (USpotLightComponent* Lamp : Lamps) if (Lamp) Lamp->DestroyComponent();
-    Blocks.Reset(); Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
+    Blocks.Reset(); DefaultHomeBlocks.Reset(); Parts.Reset(); Lamps.Reset(); Views.Reset(); Actions.Reset(); ActionIds.Reset();
     Paints.Reset(); Stones.Reset(); District.Reset(); Floors.Reset(); Destinations.Reset();
     Furniture.Reset(); ShellTemplates.Reset(); Overlays.Reset();
     WallFinishes.Reset(); FloorFinishes.Reset(); SavedLayouts.Reset(); Rooms.Reset();
+    FenceRuns.Reset(); YardPlot.Reset(); YardHouse.Reset(); YardAc.Reset();
+    Cameras.Reset(); CameraWalls.Reset(); CameraTargets.Reset();
+    SheetLong.Reset(); SheetShort.Reset(); SheetUppers.Reset(); SheetIsland.Reset();
     UndoStack.Reset(); RedoStack.Reset();
     Host = nullptr; bTourWalk = false; bFurnitureEdit = false; TourFloor = 0; ActiveUnit = INDEX_NONE;
     ActiveDestination.Empty();
+    bYardEdited = false; bCamerasVisible = false; KitchenSheet = 0; TourFeetCm = 0;
+    YardError.Empty(); CameraReport.Empty();
 }
 
 bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
@@ -180,6 +187,7 @@ bool FStudioScene::LoadTour(const TSharedPtr<FJsonObject>& Root)
                 }
             }
         }
+        ReadFloorStairs(F, Floor);
         if (F->HasField(TEXT("map")))
         {
             const FObject Map = F->GetObjectField(TEXT("map"));
@@ -305,8 +313,13 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         {
             const FObject Block = Value->AsObject();
             const int32* Slot = ActionIds.Find(Block->GetStringField(TEXT("action")));
-            Blocks.Add(FStudioBlock{Rect(Block->GetArrayField(TEXT("bounds"))), Slot ? *Slot : INDEX_NONE});
+            FStudioBlock Out;
+            Out.Bounds = Rect(Block->GetArrayField(TEXT("bounds")));
+            Out.Action = Slot ? *Slot : INDEX_NONE;
+            if (Block->HasField(TEXT("yard"))) Out.Yard = Block->GetStringField(TEXT("yard"));
+            Blocks.Add(Out);
         }
+        DefaultHomeBlocks = Blocks;
     }
     if (Id==2 && !LoadTour(Root)) { Clear(); return false; }
     for (const auto& Value : Root->GetArrayField(TEXT("sections")))
@@ -324,6 +337,7 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         Part.bGlass = M->GetBoolField(TEXT("glass"));
         Part.bShell = M->HasField(TEXT("shell")) && M->GetBoolField(TEXT("shell"));
         Part.Storey = M->HasField(TEXT("storey")) ? M->GetIntegerField(TEXT("storey")) : -1;
+        Part.Yard = M->HasField(TEXT("yard")) ? M->GetStringField(TEXT("yard")) : FString();
         Part.Colour = Colour(M);
         Part.Roughness = M->GetNumberField(TEXT("roughness"));
         Part.Metallic = M->GetNumberField(TEXT("metallic"));
@@ -419,6 +433,8 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
     }
     ApplyHomeFinishes();
     SetOverlayVisible();
+    if (SceneId==1) ApplyYard();
+    if (SceneId==1) SetCamerasVisible(bCamerasVisible);
     return true;
 }
 
@@ -544,6 +560,7 @@ void FStudioScene::RefreshFloorVisibility()
 void FStudioScene::SetTourFloor(int32 Floor)
 {
     TourFloor = FMath::Clamp(Floor, 0, FMath::Max(0, Floors.Num() - 1));
+    if (const FStudioFloor* Current = CurrentFloor()) TourFeetCm = Current->Elevation;
     RefreshFloorVisibility();
 }
 
@@ -622,8 +639,13 @@ bool FStudioScene::CanStandTour(const FVector& Point) const
     bool bInDomain = Floor->Domains.IsEmpty();
     for (const FVector4& Domain : Floor->Domains) bInDomain |= Inside(Domain, Point);
     if (!bInDomain) return false;
-    const float FeetY = Floor->Elevation;
-    for (const FStudioBlock& Block : Floor->Blocks)
+    const float FeetY = TourFeetCm > 0.f ? TourFeetCm : Floor->Elevation;
+    TArray<const FStudioFloor*> Nearby;
+    Nearby.Add(Floor);
+    if (Floors.IsValidIndex(TourFloor-1)) Nearby.Add(&Floors[TourFloor-1]);
+    if (Floors.IsValidIndex(TourFloor+1)) Nearby.Add(&Floors[TourFloor+1]);
+    for (const FStudioFloor* NearbyFloor : Nearby)
+    for (const FStudioBlock& Block : NearbyFloor->Blocks)
     {
         if (Actions.IsValidIndex(Block.Action))
         {
@@ -649,7 +671,7 @@ bool FStudioScene::CanStandTour(const FVector& Point) const
     return true;
 }
 
-FVector FStudioScene::Walk(const FVector& From, const FVector& Step) const
+FVector FStudioScene::Walk(const FVector& From, const FVector& Step)
 {
     if ((SceneId!=1 && SceneId!=2) || (SceneId==1 && Blocks.IsEmpty()) || (SceneId==2 && Floors.IsEmpty()))
         return From;
@@ -678,11 +700,7 @@ FVector FStudioScene::Walk(const FVector& From, const FVector& Step) const
         if (CanStand(P+Dx)) P+=Dx;
         if (CanStand(P+Dy)) P+=Dy;
     }
-    if (SceneId==2)
-    {
-        if (const FStudioFloor* Floor = CurrentFloor())
-            P.Z = Floor->Elevation + EyeHeightCm;
-    }
+    if (SceneId==2) ApplyTourHeight(P);
     return P;
 }
 
@@ -1134,6 +1152,8 @@ bool FStudioScene::LoadStudio()
         Point.Mesh->RegisterComponent();
         Point.Mesh->SetVisibility(false);
     }
+    LoadStudioExtras(Root);
+    if (SceneId==1) ApplyYard();
     return !Overlays.IsEmpty();
 }
 
@@ -1179,6 +1199,8 @@ FString FStudioScene::PlanningReport() const
     Text += FString::Printf(TEXT("חשמל %d · מים %d · תאורה %d · קבלן %d\n"), Electrical, Water, Lighting, Mep);
     Text += FString::Printf(TEXT("שמש %s · %02d:%02d\n"), *SolarDate, SolarMinutes/60, SolarMinutes%60);
     Text += FString::Printf(TEXT("פריטי ריהוט בעריכה: %d\n"), Furniture.Num());
+    Text += YardStatus() + TEXT("\n");
+    Text += AssessCameras() + TEXT("\n");
     for (const FString& Room : Rooms) Text += TEXT("• ") + Room + TEXT("\n");
     return Text;
 }
@@ -1281,4 +1303,619 @@ bool FStudioScene::LoadPersonalVariant(int32 Index)
     SetOverlayVisible();
     ApplyHomeFinishes();
     return true;
+}
+
+void FStudioScene::ClearYardMeshes()
+{
+    for (UProceduralMeshComponent* Mesh : YardMeshes) if (Mesh) Mesh->DestroyComponent();
+    YardMeshes.Reset();
+}
+
+void FStudioScene::ClearCameraMeshes()
+{
+    for (UProceduralMeshComponent* Mesh : CameraMeshes) if (Mesh) Mesh->DestroyComponent();
+    CameraMeshes.Reset();
+}
+
+UProceduralMeshComponent* FStudioScene::SpawnBox(const FVector& Centre, const FVector& Size, const FLinearColor& Tint)
+{
+    if (!Host) return nullptr;
+    UProceduralMeshComponent* Mesh = NewObject<UProceduralMeshComponent>(Host);
+    Host->AddInstanceComponent(Mesh);
+    Mesh->SetupAttachment(Host->GetRootComponent());
+    Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Mesh->SetCastShadow(true);
+    const FVector Half = Size * .5f;
+    TArray<FVector> V = {
+        {-Half.X,-Half.Y,-Half.Z},{Half.X,-Half.Y,-Half.Z},{Half.X,Half.Y,-Half.Z},{-Half.X,Half.Y,-Half.Z},
+        {-Half.X,-Half.Y,Half.Z},{Half.X,-Half.Y,Half.Z},{Half.X,Half.Y,Half.Z},{-Half.X,Half.Y,Half.Z}
+    };
+    TArray<int32> Tri = {0,2,1,0,3,2,4,5,6,4,6,7,0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7};
+    TArray<FVector> N; N.Init(FVector::UpVector, 8);
+    TArray<FVector2D> UV; UV.Init(FVector2D::ZeroVector, 8);
+    TArray<FProcMeshTangent> Tan; Tan.Init(FProcMeshTangent(1,0,0), 8);
+    TArray<FColor> C; C.Init(Tint.ToFColor(true), 8);
+    Mesh->CreateMeshSection(0, V, Tri, N, UV, C, Tan, false);
+    UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_plain.M_plain"));
+    if (Parent)
+    {
+        UMaterialInstanceDynamic* Finish = UMaterialInstanceDynamic::Create(Parent, Mesh);
+        Finish->SetVectorParameterValue(TEXT("Tint"), Tint);
+        Mesh->SetMaterial(0, Finish);
+    }
+    Mesh->SetRelativeLocation(Centre);
+    Mesh->RegisterComponent();
+    return Mesh;
+}
+
+FVector FStudioScene::SourceToUnreal(float X, float Z, float Y) const
+{
+    return FVector(-Z * 100.f, X * 100.f, Y * 100.f);
+}
+
+FVector2D FStudioScene::UnrealToSource(const FVector& Eye) const
+{
+    return FVector2D(Eye.Y / 100.f, -Eye.X / 100.f);
+}
+
+bool FStudioScene::ContainsRect(const FVector4& Rect, const FVector& Point, float Pad) const
+{
+    return Point.X >= Rect.X - Pad && Point.Y >= Rect.Y - Pad && Point.X <= Rect.Z + Pad && Point.Y <= Rect.W + Pad;
+}
+
+void FStudioScene::ReadFloorStairs(const TSharedPtr<FJsonObject>& FloorJson, FStudioFloor& Floor)
+{
+    using namespace StudioReader;
+    if (!FloorJson.IsValid()) return;
+    if (FloorJson->HasTypedField<EJson::Object>(TEXT("stair")))
+    {
+        const FObject Stair = FloorJson->GetObjectField(TEXT("stair"));
+        if (Stair.IsValid() && Stair->HasField(TEXT("rect")))
+        {
+            Floor.bStair = true;
+            Floor.StairRect = Rect(Stair->GetArrayField(TEXT("rect")));
+        }
+    }
+    if (FloorJson->HasTypedField<EJson::Object>(TEXT("duplex")))
+    {
+        const FObject D = FloorJson->GetObjectField(TEXT("duplex"));
+        if (D.IsValid())
+        {
+            Floor.bDuplex = true;
+            Floor.Duplex.Unit = D->GetIntegerField(TEXT("unit"));
+            Floor.Duplex.EntryFloor = D->GetIntegerField(TEXT("entryFloor"));
+            Floor.Duplex.UpperFloor = D->GetIntegerField(TEXT("upperFloor"));
+            Floor.Duplex.LongFlight = Rect(D->GetArrayField(TEXT("longFlight")));
+            Floor.Duplex.ShortFlight = Rect(D->GetArrayField(TEXT("shortFlight")));
+            Floor.Duplex.CornerLanding = Rect(D->GetArrayField(TEXT("cornerLanding")));
+        }
+    }
+}
+
+bool FStudioScene::ApplyTourHeight(FVector& Eye)
+{
+    const FStudioFloor* Floor = CurrentFloor();
+    if (!Floor) return false;
+    auto SourceRect = [](const FVector4& R)
+    {
+        // Unreal (-z,x)*100 → source min/max metres.
+        return FVector4(R.Y / 100.f, -R.Z / 100.f, R.W / 100.f, -R.X / 100.f);
+    };
+    const FVector2D P = UnrealToSource(Eye);
+    auto Contains = [&](const FVector4& Unreal, float Pad)
+    {
+        const FVector4 S = SourceRect(Unreal);
+        return P.X >= S.X - Pad && P.X <= S.Z + Pad && P.Y >= S.Y - Pad && P.Y <= S.W + Pad;
+    };
+    const FStudioFloor* DuplexFloor = nullptr;
+    for (const FStudioFloor& Candidate : Floors) if (Candidate.bDuplex) { DuplexFloor = &Candidate; break; }
+    if (DuplexFloor)
+    {
+        const FStudioDuplexStair& D = DuplexFloor->Duplex;
+        const FVector4 Long = SourceRect(D.LongFlight);
+        const FVector4 Short = SourceRect(D.ShortFlight);
+        const float Lower = D.EntryFloor, Upper = D.UpperFloor;
+        if (Contains(D.LongFlight, .035f))
+        {
+            const float T = FMath::Clamp((Long.W - P.Y) / FMath::Max(.01f, Long.W - Long.Y), 0.f, 1.f);
+            const float Y = (Lower + T * .75f) * StoreyCm;
+            SetTourFloor(P.Y > Long.W - .08f ? D.EntryFloor : Floor->Level);
+            TourFeetCm = Y;
+            Eye.Z = Y + EyeHeightCm;
+            return true;
+        }
+        if (Contains(D.CornerLanding, .035f))
+        {
+            const float Y = (Lower + .75f) * StoreyCm;
+            TourFeetCm = Y;
+            Eye.Z = Y + EyeHeightCm;
+            return true;
+        }
+        if (Contains(D.ShortFlight, .10f))
+        {
+            const float T = FMath::Clamp((Short.Z - P.X) / FMath::Max(.01f, Short.Z - Short.X), 0.f, 1.f);
+            const float Y = (Lower + .75f + T * .25f) * StoreyCm;
+            SetTourFloor(P.X < Short.X + .08f ? D.UpperFloor : Floor->Level);
+            TourFeetCm = Y;
+            Eye.Z = Y + EyeHeightCm;
+            (void)Upper;
+            return true;
+        }
+    }
+    if (Floor->bStair && Contains(Floor->StairRect, 0.f))
+    {
+        const FVector4 S = SourceRect(Floor->StairRect);
+        const float Mid = (S.X + S.Z) * .5f;
+        const float N = S.Y + 1.55f, End = S.W - 1.14f;
+        const bool bWest = P.X < Mid;
+        int32 PoseFloor = Floor->Level;
+        float Y = Floor->Elevation;
+        if (P.Y < N - .01f)
+        {
+            PoseFloor = bWest ? Floor->Level : FMath::Min(8, Floor->Level + 1);
+            Y = PoseFloor * StoreyCm;
+        }
+        else
+        {
+            const int32 Base = bWest ? Floor->Level : Floor->Level - 1;
+            if (Base >= 0 && Base < 8)
+            {
+                const float T = FMath::Clamp((P.Y - N) / FMath::Max(.01f, End - N), 0.f, 1.f);
+                const float Rise = bWest ? T * .5f : 1.f - T * .5f;
+                Y = (Base + Rise) * StoreyCm;
+                PoseFloor = P.Y < N + .03f ? (bWest ? Base : Base + 1) : Floor->Level;
+            }
+        }
+        SetTourFloor(PoseFloor);
+        TourFeetCm = Y;
+        Eye.Z = Y + EyeHeightCm;
+        return true;
+    }
+    TourFeetCm = Floor->Elevation;
+    Eye.Z = Floor->Elevation + EyeHeightCm;
+    return false;
+}
+
+bool FStudioScene::LoadStudioExtras(const TSharedPtr<FJsonObject>& Root)
+{
+    using namespace StudioReader;
+    if (!Root.IsValid()) return false;
+    auto ReadItem = [](const FObject& Item, FStudioYardItem& Out)
+    {
+        if (!Item.IsValid()) return;
+        if (Item->HasField(TEXT("x"))) Out.X = Item->GetNumberField(TEXT("x"));
+        if (Item->HasField(TEXT("z"))) Out.Z = Item->GetNumberField(TEXT("z"));
+        if (Item->HasField(TEXT("w"))) Out.W = Item->GetNumberField(TEXT("w"));
+        if (Item->HasField(TEXT("d"))) Out.D = Item->GetNumberField(TEXT("d"));
+        if (Item->HasField(TEXT("h"))) Out.H = Item->GetNumberField(TEXT("h"));
+    };
+    auto ReadPoly = [](const FValues& Ring)
+    {
+        TArray<FVector2D> Out;
+        for (const auto& P : Ring)
+        {
+            const FValues A = P->AsArray();
+            if (A.Num() >= 2) Out.Add(FVector2D(A[0]->AsNumber(), A[1]->AsNumber()));
+        }
+        return Out;
+    };
+    if (Root->HasField(TEXT("yard")) && SceneId==1)
+    {
+        const FObject Yard = Root->GetObjectField(TEXT("yard"));
+        const FObject Defaults = Yard->GetObjectField(TEXT("defaults"));
+        ReadItem(Defaults->GetObjectField(TEXT("shed")), DefaultShed);
+        ReadItem(Defaults->GetObjectField(TEXT("pergola")), DefaultPergola);
+        ReadItem(Defaults->GetObjectField(TEXT("fence")), DefaultFence);
+        Shed = DefaultShed; Pergola = DefaultPergola; Fence = DefaultFence;
+        ShedWallM = Yard->GetNumberField(TEXT("shedWall"));
+        ShedDoorWidthM = Yard->GetNumberField(TEXT("shedDoorWidth"));
+        FenceCurbM = Yard->GetNumberField(TEXT("fenceCurb"));
+        YardGarden = Rect(Yard->GetArrayField(TEXT("gardenBounds")));
+        YardChamber = Rect(Yard->GetArrayField(TEXT("chamber")));
+        YardSafeWindow = Rect(Yard->GetArrayField(TEXT("safeWindow")));
+        YardPorch = Rect(Yard->GetArrayField(TEXT("porch")));
+        YardCourt = Rect(Yard->GetArrayField(TEXT("court")));
+        if (Yard->HasTypedField<EJson::Array>(TEXT("outdoorKitchen")))
+            YardKitchen = Rect(Yard->GetArrayField(TEXT("outdoorKitchen")));
+        YardPlot = ReadPoly(Yard->GetArrayField(TEXT("plot")));
+        YardHouse = ReadPoly(Yard->GetArrayField(TEXT("house")));
+        YardAc.Reset();
+        for (const auto& Value : Yard->GetArrayField(TEXT("ac")))
+        {
+            const FObject Unit = Value->AsObject();
+            YardAc.Add(Rect(Unit->GetArrayField(TEXT("body"))));
+            YardAc.Add(Rect(Unit->GetArrayField(TEXT("front"))));
+        }
+        FenceRuns.Reset();
+        for (const auto& Value : Yard->GetArrayField(TEXT("fenceRuns")))
+        {
+            const FObject Run = Value->AsObject();
+            FStudioYardRun& Out = FenceRuns.AddDefaulted_GetRef();
+            Out.Id = Run->GetStringField(TEXT("id"));
+            Out.Label = Run->GetStringField(TEXT("he"));
+            const FValues A = Run->GetArrayField(TEXT("a")), B = Run->GetArrayField(TEXT("b"));
+            Out.A = FVector2D(A[0]->AsNumber(), A[1]->AsNumber());
+            Out.B = FVector2D(B[0]->AsNumber(), B[1]->AsNumber());
+        }
+    }
+    if (Root->HasField(TEXT("cameras")) && SceneId==1)
+    {
+        const FObject Plan = Root->GetObjectField(TEXT("cameras"));
+        Cameras.Reset();
+        for (const auto& Value : Plan->GetArrayField(TEXT("defaults")))
+        {
+            const FObject C = Value->AsObject();
+            FStudioCamera& Cam = Cameras.AddDefaulted_GetRef();
+            Cam.Id = C->GetStringField(TEXT("id"));
+            Cam.Label = C->GetStringField(TEXT("label"));
+            Cam.Wall = C->GetStringField(TEXT("wall"));
+            Cam.T = Cam.DefaultT = C->GetNumberField(TEXT("t"));
+            Cam.Yaw = Cam.DefaultYaw = C->GetNumberField(TEXT("yaw"));
+            Cam.Tilt = Cam.DefaultTilt = C->GetNumberField(TEXT("tilt"));
+            Cam.Height = Cam.DefaultHeight = C->GetNumberField(TEXT("height"));
+            const FValues N = C->HasField(TEXT("normalUe")) ? C->GetArrayField(TEXT("normalUe")) : C->GetArrayField(TEXT("normal"));
+            Cam.Normal = FVector2D(N[0]->AsNumber(), N[1]->AsNumber());
+            if (C->HasField(TEXT("colour")))
+            {
+                const FVector RGB = Triple(C->GetArrayField(TEXT("colour")));
+                Cam.Colour = FLinearColor(RGB.X, RGB.Y, RGB.Z);
+            }
+        }
+        CameraWalls.Reset();
+        for (const auto& Value : Plan->GetArrayField(TEXT("walls")))
+        {
+            const FObject W = Value->AsObject();
+            FStudioCameraWall& Wall = CameraWalls.AddDefaulted_GetRef();
+            Wall.Id = W->GetStringField(TEXT("id"));
+            const FValues A = W->GetArrayField(TEXT("a")), B = W->GetArrayField(TEXT("b"));
+            Wall.A = FVector2D(A[0]->AsNumber(), A[1]->AsNumber());
+            Wall.B = FVector2D(B[0]->AsNumber(), B[1]->AsNumber());
+            Wall.Thickness = W->GetNumberField(TEXT("thickness"));
+        }
+        CameraTargets.Reset();
+        for (const auto& Value : Plan->GetArrayField(TEXT("targets")))
+        {
+            const FObject T = Value->AsObject();
+            FStudioCameraTarget& Target = CameraTargets.AddDefaulted_GetRef();
+            Target.Id = T->GetStringField(TEXT("id"));
+            Target.Label = T->GetStringField(TEXT("label"));
+            Target.Point = Triple(T->GetArrayField(TEXT("point")));
+        }
+    }
+    if (Root->HasField(TEXT("kitchenSheet")) && SceneId==0)
+    {
+        const FObject Sheet = Root->GetObjectField(TEXT("kitchenSheet"));
+        const FObject Room = Sheet->GetObjectField(TEXT("room"));
+        SheetLongMm = Room->GetNumberField(TEXT("long"));
+        SheetShortMm = Room->GetNumberField(TEXT("short"));
+        SheetHeightMm = Room->GetNumberField(TEXT("height"));
+        const FObject Island = Sheet->GetObjectField(TEXT("island"));
+        SheetIslandX = Island->GetNumberField(TEXT("x"));
+        SheetIslandZ = Island->GetNumberField(TEXT("z"));
+        SheetIslandW = Island->GetNumberField(TEXT("width"));
+        SheetIslandD = Island->GetNumberField(TEXT("depth"));
+        auto ReadUnits = [](const FValues& Values, TArray<FStudioSheetUnit>& Out, bool bShort)
+        {
+            Out.Reset();
+            for (const auto& Value : Values)
+            {
+                const FObject M = Value->AsObject();
+                FStudioSheetUnit& Unit = Out.AddDefaulted_GetRef();
+                Unit.Id = M->GetStringField(TEXT("id"));
+                Unit.Label = M->HasField(TEXT("he")) ? M->GetStringField(TEXT("he")) : Unit.Id;
+                Unit.W = M->GetNumberField(TEXT("w"));
+                Unit.H = M->HasField(TEXT("h")) ? M->GetNumberField(TEXT("h")) : 0;
+                Unit.D = M->HasField(TEXT("d")) ? M->GetNumberField(TEXT("d")) : 0;
+                if (bShort && M->HasField(TEXT("z"))) Unit.Z = M->GetNumberField(TEXT("z"));
+                if (M->HasField(TEXT("x"))) Unit.X = M->GetNumberField(TEXT("x"));
+            }
+        };
+        ReadUnits(Sheet->GetArrayField(TEXT("long")), SheetLong, false);
+        ReadUnits(Sheet->GetArrayField(TEXT("short")), SheetShort, true);
+        ReadUnits(Sheet->GetArrayField(TEXT("uppers")), SheetUppers, false);
+        ReadUnits(Sheet->GetArrayField(TEXT("islandUnits")), SheetIsland, false);
+    }
+    return true;
+}
+
+FStudioYardItem FStudioScene::CurrentYardItem() const
+{
+    if (SelectedYard == TEXT("pergola")) return Pergola;
+    if (SelectedYard == TEXT("fence")) return Fence;
+    return Shed;
+}
+
+static bool OverlapsUnreal(const FVector4& A, const FVector4& B)
+{
+    return A.X < B.Z - .2f && A.Z > B.X + .2f && A.Y < B.W - .2f && A.W > B.Y + .2f;
+}
+
+static bool ContainsUnreal(const FVector4& Outer, const FVector4& Inner, float Gap)
+{
+    return Inner.X >= Outer.X + Gap - .2f && Inner.Z <= Outer.Z - Gap + .2f &&
+        Inner.Y >= Outer.Y + Gap - .2f && Inner.W <= Outer.W - Gap + .2f;
+}
+
+static bool PointInPoly(const FVector2D& P, const TArray<FVector2D>& Poly)
+{
+    bool bInside = false;
+    for (int32 I=0, J=Poly.Num()-1; I<Poly.Num(); J=I++)
+    {
+        const FVector2D& A = Poly[I];
+        const FVector2D& B = Poly[J];
+        if ((A.Y > P.Y) != (B.Y > P.Y) && P.X < (B.X-A.X) * (P.Y-A.Y) / (B.Y-A.Y + KINDA_SMALL_NUMBER) + A.X)
+            bInside = !bInside;
+    }
+    return bInside;
+}
+
+FString FStudioScene::YardEditError(const FString& Id, const FStudioYardItem& Item) const
+{
+    auto ClampOk = [](float V, float Lo, float Hi){ return FMath::IsFinite(V) && V >= Lo && V <= Hi; };
+    if (Id == TEXT("fence"))
+        return ClampOk(Item.H, .8f, 2.2f) ? FString() : TEXT("יש להזין מידות בטווח המוצג.");
+    if (Id == TEXT("pergola"))
+    {
+        if (!ClampOk(Item.W,1.5f,6.f) || !ClampOk(Item.D,1.5f,6.f) || !ClampOk(Item.H,2.2f,3.4f))
+            return TEXT("יש להזין מידות בטווח המוצג.");
+    }
+    else if (!ClampOk(Item.W,1.9f,4.f) || !ClampOk(Item.D,2.f,4.f) || !ClampOk(Item.H,2.1f,2.6f))
+        return TEXT("יש להזין מידות בטווח המוצג.");
+    const FVector4 Box(
+        SourceToUnreal(Item.X - Item.W*.5f, Item.Z + Item.D*.5f).X,
+        SourceToUnreal(Item.X - Item.W*.5f, Item.Z + Item.D*.5f).Y,
+        SourceToUnreal(Item.X + Item.W*.5f, Item.Z - Item.D*.5f).X,
+        SourceToUnreal(Item.X + Item.W*.5f, Item.Z - Item.D*.5f).Y);
+    if (Id == TEXT("pergola"))
+    {
+        if (!ContainsUnreal(YardGarden, Box, 0.f)) return TEXT("הפרגולה חייבת להישאר ברצועת המשך הריצוף שנבחרה.");
+        const float Posts[4][2] = {{Item.X-Item.W*.5f+.12f, Item.Z-Item.D*.5f+.12f},{Item.X+Item.W*.5f-.12f, Item.Z-Item.D*.5f+.12f},
+            {Item.X-Item.W*.5f+.12f, Item.Z+Item.D*.5f-.12f},{Item.X+Item.W*.5f-.12f, Item.Z+Item.D*.5f-.12f}};
+        for (int32 I=0; I<4; ++I)
+        {
+            const FVector P = SourceToUnreal(Posts[I][0], Posts[I][1]);
+            const FVector4 Post(P.X-7, P.Y-7, P.X+7, P.Y+7);
+            if (OverlapsUnreal(Post, YardKitchen)) return TEXT("עמוד הפרגולה חופף למטבח החוץ.");
+        }
+        return FString();
+    }
+    FVector4 PlotBox(1e9,1e9,-1e9,-1e9);
+    for (const FVector2D& P : YardPlot)
+    {
+        PlotBox.X = FMath::Min(PlotBox.X, P.X); PlotBox.Y = FMath::Min(PlotBox.Y, P.Y);
+        PlotBox.Z = FMath::Max(PlotBox.Z, P.X); PlotBox.W = FMath::Max(PlotBox.W, P.Y);
+    }
+    if (!ContainsUnreal(PlotBox, Box, 5.f)) return TEXT("המיקום חורג מהאזור האחורי או מגבול החצר.");
+    if (OverlapsUnreal(Box, YardChamber)) return TEXT("יש להשאיר את ריבוע הגישה לבור הביוב פנוי.");
+    if (OverlapsUnreal(Box, YardSafeWindow)) return TEXT("יש להשאיר את החזית המסומנת מול חלון הממ״ד פנויה.");
+    for (const FVector4& Ac : YardAc) if (OverlapsUnreal(Box, Ac)) return TEXT("יש להשאיר את גופי המזגנים ואת שטח האוורור המסומן פנויים.");
+    if (OverlapsUnreal(Box, YardPorch) || OverlapsUnreal(Box, YardCourt)) return TEXT("יש להשאיר את יציאת השירות והמעבר לחלון המטבח פנויים.");
+    const FVector2D Corners[4] = {
+        FVector2D(Box.X,Box.Y), FVector2D(Box.Z,Box.Y), FVector2D(Box.Z,Box.W), FVector2D(Box.X,Box.W)};
+    for (const FVector2D& C : Corners) if (PointInPoly(C, YardHouse)) return TEXT("המחסן חופף למבנה הבית.");
+    for (const FVector2D& H : YardHouse)
+        if (H.X > Box.X && H.X < Box.Z && H.Y > Box.Y && H.Y < Box.W) return TEXT("המחסן חופף למבנה הבית.");
+    return FString();
+}
+
+FString FStudioScene::ChangeYard(const FString& Id, float Dx, float Dz, float Dw, float Dd, float Dh)
+{
+    SelectedYard = Id;
+    FStudioYardItem Next = Id==TEXT("pergola") ? Pergola : Id==TEXT("fence") ? Fence : Shed;
+    if (Dw != 0.f || Dd != 0.f || Dh != 0.f)
+    {
+        const float OldW = Next.W, OldD = Next.D;
+        Next.W += Dw; Next.D += Dd; Next.H += Dh;
+        if (Id != TEXT("fence"))
+        {
+            Next.X += (OldW - Next.W) * .5f;
+            Next.Z += Id==TEXT("shed") ? (OldD - Next.D) * .5f : (Next.D - OldD) * .5f;
+        }
+    }
+    if (Id != TEXT("fence")) { Next.X += Dx; Next.Z += Dz; }
+    YardError = YardEditError(Id, Next);
+    if (!YardError.IsEmpty()) return YardError;
+    if (Id==TEXT("pergola")) Pergola = Next;
+    else if (Id==TEXT("fence")) Fence = Next;
+    else Shed = Next;
+    bYardEdited = true;
+    ApplyYard();
+    return YardStatus();
+}
+
+void FStudioScene::ResetYard(const FString& Id)
+{
+    if (Id==TEXT("pergola")) Pergola = DefaultPergola;
+    else if (Id==TEXT("fence")) Fence = DefaultFence;
+    else Shed = DefaultShed;
+    YardError.Empty();
+    bYardEdited = !(FMath::IsNearlyEqual(Shed.X, DefaultShed.X) && FMath::IsNearlyEqual(Shed.W, DefaultShed.W) &&
+        FMath::IsNearlyEqual(Pergola.X, DefaultPergola.X) && FMath::IsNearlyEqual(Pergola.W, DefaultPergola.W) &&
+        FMath::IsNearlyEqual(Fence.H, DefaultFence.H));
+    ApplyYard();
+}
+
+void FStudioScene::RebuildYardCollision()
+{
+    Blocks.RemoveAll([](const FStudioBlock& B){ return B.Yard == TEXT("shed") || B.Yard == TEXT("pergola"); });
+    auto AddBox = [&](float MinX, float MinZ, float MaxX, float MaxZ, const FString& Yard, int32 Action)
+    {
+        FStudioBlock Block;
+        Block.Bounds = FVector4(
+            SourceToUnreal(MinX, MaxZ).X, SourceToUnreal(MinX, MaxZ).Y,
+            SourceToUnreal(MaxX, MinZ).X, SourceToUnreal(MaxX, MinZ).Y);
+        Block.Action = Action;
+        Block.Yard = Yard;
+        Blocks.Add(Block);
+    };
+    const float Wall = ShedWallM;
+    const float MinX = Shed.X - Shed.W*.5f, MaxX = Shed.X + Shed.W*.5f;
+    const float MinZ = Shed.Z - Shed.D*.5f, MaxZ = Shed.Z + Shed.D*.5f;
+    AddBox(MinX, MinZ, MinX+Wall, MaxZ, TEXT("shed"), INDEX_NONE);
+    AddBox(MaxX-Wall, MinZ, MaxX, MaxZ, TEXT("shed"), INDEX_NONE);
+    AddBox(MinX, MaxZ-Wall, MaxX, MaxZ, TEXT("shed"), INDEX_NONE);
+    const float Door = ShedDoorWidthM;
+    const float Left = Shed.X - Door*.5f, Right = Shed.X + Door*.5f;
+    AddBox(MinX, MinZ, Left, MinZ+Wall, TEXT("shed"), INDEX_NONE);
+    AddBox(Right, MinZ, MaxX, MinZ+Wall, TEXT("shed"), INDEX_NONE);
+    const int32* DoorSlot = ActionIds.Find(TEXT("garden-shed:door"));
+    AddBox(Left, MinZ, Right, MinZ+Wall, TEXT("shed"), DoorSlot ? *DoorSlot : INDEX_NONE);
+    AddBox(MinX+Wall, MinZ+.25f, MinX+Wall+.4f, MinZ+FMath::Min(1.4f, Shed.D-1.01f), TEXT("shed"), INDEX_NONE);
+    const float Posts[4][2] = {
+        {Pergola.X-Pergola.W*.5f+.12f, Pergola.Z-Pergola.D*.5f+.12f},
+        {Pergola.X-Pergola.W*.5f+.12f, Pergola.Z+Pergola.D*.5f-.12f},
+        {Pergola.X+Pergola.W*.5f-.12f, Pergola.Z-Pergola.D*.5f+.12f},
+        {Pergola.X+Pergola.W*.5f-.12f, Pergola.Z+Pergola.D*.5f-.12f}};
+    for (int32 I=0; I<4; ++I)
+        AddBox(Posts[I][0]-.07f, Posts[I][1]-.07f, Posts[I][0]+.07f, Posts[I][1]+.07f, TEXT("pergola"), INDEX_NONE);
+}
+
+void FStudioScene::ApplyYard()
+{
+    if (SceneId != 1) return;
+    ClearYardMeshes();
+    const bool bShowRuntime = bYardEdited;
+    for (FStudioPart& Part : Parts)
+    {
+        if (!Part.Mesh || Part.Yard.IsEmpty()) continue;
+        Part.Mesh->SetVisibility(!bShowRuntime);
+    }
+    if (bShowRuntime)
+    {
+        const FVector ShedC = SourceToUnreal(Shed.X, Shed.Z, Shed.H*.5f);
+        YardMeshes.Add(SpawnBox(ShedC, FVector(Shed.D*100.f, Shed.W*100.f, Shed.H*100.f), FLinearColor(.72f,.68f,.58f)));
+        const float PostH = Pergola.H - .15f;
+        const float PX[4] = {Pergola.X-Pergola.W*.5f+.12f, Pergola.X+Pergola.W*.5f-.12f, Pergola.X-Pergola.W*.5f+.12f, Pergola.X+Pergola.W*.5f-.12f};
+        const float PZ[4] = {Pergola.Z-Pergola.D*.5f+.12f, Pergola.Z-Pergola.D*.5f+.12f, Pergola.Z+Pergola.D*.5f-.12f, Pergola.Z+Pergola.D*.5f-.12f};
+        for (int32 I=0; I<4; ++I)
+            YardMeshes.Add(SpawnBox(SourceToUnreal(PX[I], PZ[I], PostH*.5f), FVector(14,14,PostH*100.f), FLinearColor(.90f,.87f,.80f)));
+        YardMeshes.Add(SpawnBox(SourceToUnreal(Pergola.X, Pergola.Z, Pergola.H-.04f),
+            FVector(Pergola.D*100.f, Pergola.W*100.f, 8.f), FLinearColor(.90f,.87f,.80f)));
+        for (const FStudioYardRun& Run : FenceRuns)
+        {
+            const FVector2D Mid = (Run.A + Run.B) * .5f;
+            const FVector2D Dir = Run.B - Run.A;
+            const float Len = Dir.Size();
+            UProceduralMeshComponent* Mesh = SpawnBox(
+                FVector(Mid.X, Mid.Y, (FenceCurbM + Fence.H) * 50.f),
+                FVector(FMath::Max(8.f, FMath::Abs(Dir.X) > FMath::Abs(Dir.Y) ? Len : 8.f),
+                    FMath::Max(8.f, FMath::Abs(Dir.Y) >= FMath::Abs(Dir.X) ? Len : 8.f),
+                    Fence.H * 100.f),
+                Fence.Colour);
+            if (Mesh) YardMeshes.Add(Mesh);
+        }
+        RebuildYardCollision();
+    }
+    else if (!DefaultHomeBlocks.IsEmpty())
+    {
+        Blocks = DefaultHomeBlocks;
+    }
+}
+
+FString FStudioScene::YardStatus() const
+{
+    return FString::Printf(TEXT("מחסן %.0f×%.0f×%.0f · פרגולה %.0f×%.0f×%.0f · גדר %.0f"),
+        Shed.W*100, Shed.D*100, Shed.H*100, Pergola.W*100, Pergola.D*100, Pergola.H*100, Fence.H*100);
+}
+
+void FStudioScene::NudgeCamera(float Dt, float DYaw, float DTilt, float DHeight)
+{
+    FStudioCamera* Cam = Cameras.FindByPredicate([&](const FStudioCamera& C){ return C.Id == SelectedCamera; });
+    if (!Cam) return;
+    Cam->T = FMath::Clamp(Cam->T + Dt, .04f, .96f);
+    Cam->Yaw = FMath::Clamp(Cam->Yaw + DYaw, -180.f, 180.f);
+    Cam->Tilt = FMath::Clamp(Cam->Tilt + DTilt, 0.f, 55.f);
+    Cam->Height = FMath::Clamp(Cam->Height + DHeight, 2.85f, 3.10f);
+    SetCamerasVisible(true);
+}
+
+void FStudioScene::ResetCameras()
+{
+    for (FStudioCamera& Cam : Cameras)
+    {
+        Cam.T = Cam.DefaultT; Cam.Yaw = Cam.DefaultYaw; Cam.Tilt = Cam.DefaultTilt; Cam.Height = Cam.DefaultHeight;
+    }
+    SetCamerasVisible(bCamerasVisible);
+}
+
+static FVector CameraEye(const FStudioCamera& Cam, const FStudioCameraWall& Wall)
+{
+    const FVector2D Along = FMath::Lerp(Wall.A, Wall.B, Cam.T);
+    const float Offset = Wall.Thickness * .5f + 9.f;
+    return FVector(Along.X + Cam.Normal.X * Offset, Along.Y + Cam.Normal.Y * Offset, Cam.Height * 100.f);
+}
+
+void FStudioScene::SetCamerasVisible(bool bShow)
+{
+    bCamerasVisible = bShow;
+    ClearCameraMeshes();
+    if (!bShow || SceneId != 1) return;
+    for (const FStudioCamera& Cam : Cameras)
+    {
+        const FStudioCameraWall* Wall = CameraWalls.FindByPredicate([&](const FStudioCameraWall& W){ return W.Id == Cam.Wall; });
+        if (!Wall) continue;
+        if (UProceduralMeshComponent* Mesh = SpawnBox(CameraEye(Cam, *Wall), FVector(23,11,10), Cam.Colour))
+            CameraMeshes.Add(Mesh);
+    }
+    CameraReport = AssessCameras();
+}
+
+FString FStudioScene::AssessCameras() const
+{
+    int32 Visible = 0, Blocked = 0;
+    FString Text = TEXT("מצלמות אבטחה · NVS8-8MB4\n");
+    for (const FStudioCameraTarget& Target : CameraTargets)
+    {
+        bool bSeen = false;
+        for (const FStudioCamera& Cam : Cameras)
+        {
+            const FStudioCameraWall* Wall = CameraWalls.FindByPredicate([&](const FStudioCameraWall& W){ return W.Id == Cam.Wall; });
+            if (!Wall) continue;
+            const FVector Eye = CameraEye(Cam, *Wall);
+            const FVector Delta = Target.Point - Eye;
+            const float Dist = Delta.Size();
+            if (Dist > 3000.f || Dist < 1.f) continue;
+            const float Yaw = FMath::RadiansToDegrees(FMath::Atan2(-Delta.X, Delta.Y));
+            float Diff = FMath::FindDeltaAngleDegrees(Cam.Yaw, Yaw);
+            const float Pitch = FMath::RadiansToDegrees(FMath::Atan2(-Delta.Z, Delta.Size2D()));
+            if (FMath::Abs(Diff) <= 43.5f && FMath::Abs(Pitch + Cam.Tilt) <= 22.f) { bSeen = true; break; }
+        }
+        Visible += bSeen; Blocked += !bSeen;
+        Text += FString::Printf(TEXT("%s · %s\n"), *Target.Label, bSeen ? TEXT("נראה") : TEXT("מחוץ לשדה"));
+    }
+    Text += FString::Printf(TEXT("נראים %d · מחוץ לשדה %d"), Visible, Blocked);
+    return Text;
+}
+
+bool FStudioScene::CameraView(FVector& OutEye, FVector& OutLook) const
+{
+    const FStudioCamera* Cam = Cameras.FindByPredicate([&](const FStudioCamera& C){ return C.Id == SelectedCamera; });
+    if (!Cam) return false;
+    const FStudioCameraWall* Wall = CameraWalls.FindByPredicate([&](const FStudioCameraWall& W){ return W.Id == Cam->Wall; });
+    if (!Wall) return false;
+    OutEye = CameraEye(*Cam, *Wall);
+    const float YawR = FMath::DegreesToRadians(Cam->Yaw);
+    const float TiltR = FMath::DegreesToRadians(Cam->Tilt);
+    // Source look (cos yaw, -sin tilt, sin yaw) → Unreal (-sin yaw, cos yaw, -sin tilt)
+    const FVector Dir(-FMath::Sin(YawR)*FMath::Cos(TiltR), FMath::Cos(YawR)*FMath::Cos(TiltR), -FMath::Sin(TiltR));
+    OutLook = OutEye + Dir * 400.f;
+    return true;
+}
+
+TArray<FVector2D> FStudioScene::CameraCoverage(const FString& Id) const
+{
+    TArray<FVector2D> Poly;
+    const FStudioCamera* Cam = Cameras.FindByPredicate([&](const FStudioCamera& C){ return C.Id == Id; });
+    if (!Cam) return Poly;
+    const FStudioCameraWall* Wall = CameraWalls.FindByPredicate([&](const FStudioCameraWall& W){ return W.Id == Cam->Wall; });
+    if (!Wall) return Poly;
+    const FVector Eye = CameraEye(*Cam, *Wall);
+    Poly.Add(FVector2D(Eye.X, Eye.Y));
+    for (int32 I=0; I<=12; ++I)
+    {
+        const float Yaw = Cam->Yaw - 43.5f + I * (87.f / 12.f);
+        const float R = FMath::DegreesToRadians(Yaw);
+        Poly.Add(FVector2D(Eye.X - FMath::Sin(R)*1600.f, Eye.Y + FMath::Cos(R)*1600.f));
+    }
+    return Poly;
 }

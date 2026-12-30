@@ -38,6 +38,7 @@ struct FStudioBlock
     int32 Action = INDEX_NONE;
     float MinY = -1e6f;
     float MaxY = 1e6f;
+    FString Yard;
 };
 
 struct FStudioPart
@@ -54,6 +55,7 @@ struct FStudioPart
     bool bDressing = false;
     bool bShell = false;
     int32 Storey = -1;
+    FString Yard;
     FString AppliedFamily;
 };
 
@@ -101,6 +103,16 @@ struct FStudioFloorMap
     TArray<FStudioMapDoor> Doors;
 };
 
+struct FStudioDuplexStair
+{
+    int32 Unit = 32;
+    int32 EntryFloor = 5;
+    int32 UpperFloor = 6;
+    FVector4 LongFlight = FVector4(0,0,0,0);
+    FVector4 ShortFlight = FVector4(0,0,0,0);
+    FVector4 CornerLanding = FVector4(0,0,0,0);
+};
+
 struct FStudioFloor
 {
     int32 Level = 0;
@@ -111,6 +123,10 @@ struct FStudioFloor
     TArray<FStudioLift> Lifts;
     TArray<FStudioUnit> Units;
     FStudioFloorMap Map;
+    bool bStair = false;
+    FVector4 StairRect = FVector4(0,0,0,0);
+    bool bDuplex = false;
+    FStudioDuplexStair Duplex;
 };
 
 struct FStudioDestination
@@ -158,6 +174,46 @@ struct FStudioNamedLayout
     FString Scope;
 };
 
+struct FStudioYardItem
+{
+    float X = 0, Z = 0, W = 2, D = 3, H = 2.2f;
+    FLinearColor Colour = FLinearColor(.41f,.43f,.43f);
+};
+
+struct FStudioYardRun
+{
+    FString Id, Label;
+    FVector2D A = FVector2D::ZeroVector, B = FVector2D::ZeroVector;
+};
+
+struct FStudioCamera
+{
+    FString Id, Label, Wall;
+    FLinearColor Colour = FLinearColor::White;
+    FVector2D Normal = FVector2D(-1,0);
+    float T = .5f, Yaw = 0, Tilt = 20, Height = 2.97f;
+    float DefaultT = .5f, DefaultYaw = 0, DefaultTilt = 20, DefaultHeight = 2.97f;
+};
+
+struct FStudioCameraWall
+{
+    FString Id;
+    FVector2D A = FVector2D::ZeroVector, B = FVector2D::ZeroVector;
+    float Thickness = 10;
+};
+
+struct FStudioCameraTarget
+{
+    FString Id, Label;
+    FVector Point = FVector::ZeroVector;
+};
+
+struct FStudioSheetUnit
+{
+    FString Id, Label;
+    float X = 0, Z = 0, W = 0, H = 0, D = 0;
+};
+
 // All components are instance components owned by the pawn. Each component
 // retains its current dynamic material. No UObject lives solely in this struct.
 class FStudioScene
@@ -180,6 +236,28 @@ public:
     TArray<FStudioFinish> WallFinishes, FloorFinishes;
     TArray<FStudioNamedLayout> SavedLayouts;
     TArray<FString> Rooms;
+    TArray<FStudioYardRun> FenceRuns;
+    TArray<FVector2D> YardPlot, YardHouse;
+    TArray<FVector4> YardAc;
+    TArray<FStudioCamera> Cameras;
+    TArray<FStudioCameraWall> CameraWalls;
+    TArray<FStudioCameraTarget> CameraTargets;
+    TArray<FStudioSheetUnit> SheetLong, SheetShort, SheetUppers, SheetIsland;
+    TArray<UProceduralMeshComponent*> YardMeshes;
+    TArray<UProceduralMeshComponent*> CameraMeshes;
+    FStudioYardItem Shed, Pergola, Fence, DefaultShed, DefaultPergola, DefaultFence;
+    FVector4 YardGarden, YardChamber, YardSafeWindow, YardPorch, YardCourt, YardKitchen;
+    float ShedWallM = .06f, ShedDoorWidthM = .9f, FenceCurbM = .3f;
+    FString SelectedYard = TEXT("shed");
+    FString YardError;
+    FString SelectedCamera = TEXT("C1");
+    FString CameraReport;
+    bool bYardEdited = false;
+    bool bCamerasVisible = false;
+    int32 KitchenSheet = 0;
+    float SheetLongMm = 5550, SheetShortMm = 3336, SheetHeightMm = 2700;
+    float SheetIslandX = 0, SheetIslandZ = 0, SheetIslandW = 2440, SheetIslandD = 900;
+    float TourFeetCm = 0;
     FString DefaultDestination;
     FString LayoutShelfNote;
     FString SolarDate = TEXT("2026-05-15");
@@ -207,7 +285,7 @@ public:
     FString Toggle(int32 Index);
     void CloseAll();
     void OpenDefaultDoors();
-    FVector Walk(const FVector& From, const FVector& Step) const;
+    FVector Walk(const FVector& From, const FVector& Step);
     void SetTourFloor(int32 Floor);
     bool GoToDestination(const FString& Id, FVector& OutEye, FVector& OutLook);
     bool NearbyLift(const FVector& Eye, FStudioLift& Out) const;
@@ -241,10 +319,22 @@ public:
     bool SolarAim(FRotator& OutSun, float& OutIntensity, float& OutSky) const;
     bool SavePersonalVariant(const FString& Title);
     bool LoadPersonalVariant(int32 Index);
+    FString ChangeYard(const FString& Id, float Dx, float Dz, float Dw, float Dd, float Dh);
+    void ResetYard(const FString& Id);
+    void ApplyYard();
+    FString YardStatus() const;
+    void NudgeCamera(float Dt, float DYaw, float DTilt, float DHeight);
+    void ResetCameras();
+    void SetCamerasVisible(bool bShow);
+    FString AssessCameras() const;
+    bool CameraView(FVector& OutEye, FVector& OutLook) const;
+    TArray<FVector2D> CameraCoverage(const FString& Id) const;
+    FStudioYardItem CurrentYardItem() const;
     TArray<FStudioNamedLayout> PersonalVariants;
 
 private:
     TArray<FStudioBlock> Blocks;
+    TArray<FStudioBlock> DefaultHomeBlocks;
     TArray<FStudioPart> ShellTemplates;
     TArray<UProceduralMeshComponent*> DistrictShells;
     FVector4 Plot, Entry, Outside;
@@ -263,4 +353,15 @@ private:
     void ClearOverlays();
     TArray<FStudioFurnitureItem> SnapshotFurniture() const;
     void RestoreFurniture(const TArray<FStudioFurnitureItem>& Items);
+    void ClearYardMeshes();
+    void ClearCameraMeshes();
+    UProceduralMeshComponent* SpawnBox(const FVector& Centre, const FVector& Size, const FLinearColor& Tint);
+    bool LoadStudioExtras(const TSharedPtr<FJsonObject>& Root);
+    void ReadFloorStairs(const TSharedPtr<FJsonObject>& FloorJson, FStudioFloor& Floor);
+    bool ApplyTourHeight(FVector& Eye);
+    FString YardEditError(const FString& Id, const FStudioYardItem& Item) const;
+    void RebuildYardCollision();
+    FVector SourceToUnreal(float X, float Z, float Y = 0) const;
+    FVector2D UnrealToSource(const FVector& Eye) const;
+    bool ContainsRect(const FVector4& Rect, const FVector& Point, float Pad = 0) const;
 };

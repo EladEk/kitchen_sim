@@ -143,6 +143,81 @@ private:
     FVector2D Pose = FVector2D::ZeroVector, Look = FVector2D(0,1);
     FVector2D Min = FVector2D::ZeroVector, Max = FVector2D::ZeroVector;
 };
+
+class SStudioKitchenSheet : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SStudioKitchenSheet) {}
+        SLATE_ARGUMENT(int32, Mode)
+        SLATE_ARGUMENT(TArray<FStudioSheetUnit>, Long)
+        SLATE_ARGUMENT(TArray<FStudioSheetUnit>, Short)
+        SLATE_ARGUMENT(TArray<FStudioSheetUnit>, Uppers)
+        SLATE_ARGUMENT(TArray<FStudioSheetUnit>, IslandUnits)
+        SLATE_ARGUMENT(float, RoomLong)
+        SLATE_ARGUMENT(float, RoomShort)
+        SLATE_ARGUMENT(float, RoomHeight)
+        SLATE_ARGUMENT(float, IslandX)
+        SLATE_ARGUMENT(float, IslandZ)
+        SLATE_ARGUMENT(float, IslandW)
+        SLATE_ARGUMENT(float, IslandD)
+    SLATE_END_ARGS()
+
+    void Construct(const FArguments& InArgs)
+    {
+        Mode = InArgs._Mode;
+        Long = InArgs._Long; Short = InArgs._Short; Uppers = InArgs._Uppers; IslandUnits = InArgs._IslandUnits;
+        RoomLong = InArgs._RoomLong; RoomShort = InArgs._RoomShort; RoomHeight = InArgs._RoomHeight;
+        IslandX = InArgs._IslandX; IslandZ = InArgs._IslandZ; IslandW = InArgs._IslandW; IslandD = InArgs._IslandD;
+    }
+
+    virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D(340.f, 260.f); }
+
+    virtual int32 OnPaint(const FPaintArgs& Args, const FGeometry& Geo, const FSlateRect& Cull,
+        FSlateWindowElementList& Out, int32 Layer, const FWidgetStyle& Style, bool bParentEnabled) const override
+    {
+        const FVector2D Size = Geo.GetLocalSize();
+        auto Box = [&](float X, float Y, float W, float H, FLinearColor Colour)
+        {
+            TArray<FVector2D> Ring = {FVector2D(X,Y), FVector2D(X+W,Y), FVector2D(X+W,Y+H), FVector2D(X,Y+H), FVector2D(X,Y)};
+            FSlateDrawElement::MakeLines(Out, Layer, Geo.ToPaintGeometry(), Ring, ESlateDrawEffect::None, Colour, true, 1.4f);
+        };
+        if (Mode == 0)
+        {
+            const float Scale = FMath::Min((Size.X-16.f)/FMath::Max(1.f,RoomLong), (Size.Y-16.f)/FMath::Max(1.f,RoomShort));
+            auto MapX = [&](float Mm){ return 8.f + Mm * Scale; };
+            auto MapY = [&](float Mm){ return 8.f + Mm * Scale; };
+            Box(MapX(0), MapY(0), RoomLong*Scale, RoomShort*Scale, FLinearColor(.86f,.82f,.7f,1.f));
+            for (const FStudioSheetUnit& M : Long) Box(MapX(M.X), MapY(0), M.W*Scale, M.D*Scale, FLinearColor(.72f,.68f,.58f,1.f));
+            for (const FStudioSheetUnit& M : Short) Box(MapX(0), MapY(M.Z), M.D*Scale, M.W*Scale, FLinearColor(.62f,.70f,.66f,1.f));
+            Box(MapX(IslandX), MapY(IslandZ), IslandW*Scale, IslandD*Scale, FLinearColor(.92f,.64f,.32f,1.f));
+            for (const FStudioSheetUnit& M : IslandUnits) Box(MapX(M.X), MapY(IslandZ+20), M.W*Scale, 80.f*Scale, FLinearColor(.8f,.75f,.62f,1.f));
+        }
+        else
+        {
+            const bool bLong = Mode == 1;
+            const float Width = bLong ? RoomLong : RoomShort;
+            const float Scale = FMath::Min((Size.X-16.f)/FMath::Max(1.f,Width), (Size.Y-16.f)/FMath::Max(1.f,RoomHeight));
+            auto MapX = [&](float Mm){ return 8.f + Mm * Scale; };
+            auto MapY = [&](float Mm){ return Size.Y - 8.f - Mm * Scale; };
+            Box(MapX(0), MapY(RoomHeight), Width*Scale, RoomHeight*Scale, FLinearColor(.86f,.82f,.7f,1.f));
+            const TArray<FStudioSheetUnit>& Units = bLong ? Long : Short;
+            for (const FStudioSheetUnit& M : Units)
+            {
+                const float X = bLong ? M.X : RoomShort - M.Z - M.W;
+                Box(MapX(X), MapY(M.H), M.W*Scale, M.H*Scale, FLinearColor(.72f,.68f,.58f,1.f));
+            }
+            if (bLong) for (const FStudioSheetUnit& M : Uppers)
+                Box(MapX(M.X), MapY(M.H + 1500.f), M.W*Scale, M.H*Scale, FLinearColor(.62f,.70f,.66f,1.f));
+        }
+        return Layer+1;
+    }
+
+private:
+    int32 Mode = 0;
+    TArray<FStudioSheetUnit> Long, Short, Uppers, IslandUnits;
+    float RoomLong = 5550, RoomShort = 3336, RoomHeight = 2700;
+    float IslandX = 0, IslandZ = 0, IslandW = 2440, IslandD = 900;
+};
 }
 
 void AStudioPawn::ClearInterface()
@@ -465,6 +540,54 @@ void AStudioPawn::DrawInterface()
             });
         }
     }
+    if (Panel==11 && Studio.SceneId==1)
+    {
+        Button(Choices,TEXT("מחסן"),Studio.SelectedYard==TEXT("shed"),[this]{Studio.SelectedYard=TEXT("shed");DrawInterface();});
+        Button(Choices,TEXT("פרגולה"),Studio.SelectedYard==TEXT("pergola"),[this]{Studio.SelectedYard=TEXT("pergola");DrawInterface();});
+        Button(Choices,TEXT("גדר"),Studio.SelectedYard==TEXT("fence"),[this]{Studio.SelectedYard=TEXT("fence");DrawInterface();});
+        if (Studio.SelectedYard!=TEXT("fence"))
+        {
+            Button(Choices,TEXT("שמאלה"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,-.1f,0,0,0,0));DrawInterface();});
+            Button(Choices,TEXT("ימינה"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,.1f,0,0,0,0));DrawInterface();});
+            Button(Choices,TEXT("למעלה"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,-.1f,0,0,0));DrawInterface();});
+            Button(Choices,TEXT("למטה"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,.1f,0,0,0));DrawInterface();});
+            Button(Choices,TEXT("רוחב+"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,0,.1f,0,0));DrawInterface();});
+            Button(Choices,TEXT("עומק+"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,0,0,.1f,0));DrawInterface();});
+        }
+        Button(Choices,TEXT("גובה+"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,0,0,0,.1f));DrawInterface();});
+        Button(Choices,TEXT("גובה−"),false,[this]{ShowMessage(Studio.ChangeYard(Studio.SelectedYard,0,0,0,0,-.1f));DrawInterface();});
+        Button(Choices,TEXT("מקורי"),false,[this]{Studio.ResetYard(Studio.SelectedYard);ShowMessage(Studio.YardStatus());DrawInterface();});
+    }
+    if (Panel==12 && Studio.SceneId==1)
+    {
+        for (const FStudioCamera& Cam : Studio.Cameras)
+            Button(Choices,Cam.Id,Studio.SelectedCamera==Cam.Id,[this,Id=Cam.Id]{Studio.SelectedCamera=Id;DrawInterface();});
+        Button(Choices,TEXT("הזזה−"),false,[this]{Studio.NudgeCamera(-.04f,0,0,0);DrawInterface();});
+        Button(Choices,TEXT("הזזה+"),false,[this]{Studio.NudgeCamera(.04f,0,0,0);DrawInterface();});
+        Button(Choices,TEXT("סיבוב−"),false,[this]{Studio.NudgeCamera(0,-5.f,0,0);DrawInterface();});
+        Button(Choices,TEXT("סיבוב+"),false,[this]{Studio.NudgeCamera(0,5.f,0,0);DrawInterface();});
+        Button(Choices,TEXT("הטיה−"),false,[this]{Studio.NudgeCamera(0,0,-2.f,0);DrawInterface();});
+        Button(Choices,TEXT("הטיה+"),false,[this]{Studio.NudgeCamera(0,0,2.f,0);DrawInterface();});
+        Button(Choices,TEXT("גובה+"),false,[this]{Studio.NudgeCamera(0,0,0,.02f);DrawInterface();});
+        Button(Choices,TEXT("מבט מצלמה"),false,[this]{
+            FVector Eye,Look;
+            if (Studio.CameraView(Eye,Look))
+            {
+                bWalk=false; Destination=Look; Aim=(Look-Eye).Rotation(); Zoom=FVector::Dist(Look,Eye);
+                Pivot=Destination; Angle=Aim; Range=Zoom; MoveCamera(0);
+                ShowMessage(TEXT("מבט ממצלמת האבטחה"));
+            }
+            DrawInterface();
+        });
+        Button(Choices,TEXT("מקורי"),false,[this]{Studio.ResetCameras();DrawInterface();});
+        Studio.SetCamerasVisible(true);
+    }
+    if (Panel==13 && Studio.SceneId==0)
+    {
+        Button(Choices,TEXT("תוכנית"),Studio.KitchenSheet==0,[this]{Studio.KitchenSheet=0;DrawInterface();});
+        Button(Choices,TEXT("קיר עבודה"),Studio.KitchenSheet==1,[this]{Studio.KitchenSheet=1;DrawInterface();});
+        Button(Choices,TEXT("קיר מקרר"),Studio.KitchenSheet==2,[this]{Studio.KitchenSheet=2;DrawInterface();});
+    }
     if (Panel) Stack->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,8)[Plate(Choices)];
 
     if (bShowMap && Studio.SceneId==2 && Studio.Floors.IsValidIndex(Studio.TourFloor))
@@ -512,6 +635,46 @@ void AStudioPawn::DrawInterface()
         Screen->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(18,0,0,0)[Plate(Map)];
     }
 
+    if (Panel==11 && Studio.SceneId==1)
+    {
+        Screen->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(18,0,0,0)
+            [Plate(Label(Studio.YardError.IsEmpty()?Studio.YardStatus():Studio.YardError, Pearl, 14))];
+    }
+    if (Panel==12 && Studio.SceneId==1)
+    {
+        Screen->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,0,18,0)
+            [Plate(SNew(SBox).WidthOverride(320.f)
+                [SNew(STextBlock).AutoWrapText(true).ColorAndOpacity(Pearl)
+                    .Font(StudioUI::UiFont(FName("Regular"),13))
+                    .TextShapingMethod(ETextShapingMethod::FullShaping)
+                    .FlowDirectionPreference(EFlowDirectionPreference::Culture)
+                    .Text(FText::FromString(Studio.AssessCameras()))])];
+    }
+    if (Panel==13 && Studio.SceneId==0)
+    {
+        const TCHAR* Titles[]={TEXT("תוכנית ארונות"),TEXT("קיר העבודה"),TEXT("קיר המקרר")};
+        TSharedRef<SVerticalBox> Sheet=SNew(SVerticalBox);
+        Sheet->AddSlot().AutoHeight().Padding(0,0,0,6)[Label(Titles[FMath::Clamp(Studio.KitchenSheet,0,2)],Gold,15)];
+        Sheet->AddSlot().AutoHeight()
+            [SNew(SBox).WidthOverride(340.f).HeightOverride(260.f)
+                [SNew(StudioUI::SStudioKitchenSheet)
+                    .Mode(Studio.KitchenSheet)
+                    .Long(Studio.SheetLong)
+                    .Short(Studio.SheetShort)
+                    .Uppers(Studio.SheetUppers)
+                    .IslandUnits(Studio.SheetIsland)
+                    .RoomLong(Studio.SheetLongMm)
+                    .RoomShort(Studio.SheetShortMm)
+                    .RoomHeight(Studio.SheetHeightMm)
+                    .IslandX(Studio.SheetIslandX)
+                    .IslandZ(Studio.SheetIslandZ)
+                    .IslandW(Studio.SheetIslandW)
+                    .IslandD(Studio.SheetIslandD)]];
+        Sheet->AddSlot().AutoHeight().Padding(0,8,0,0)
+            [Label(FString::Printf(TEXT("%d × %d מ״מ"), FMath::RoundToInt(Studio.SheetLongMm), FMath::RoundToInt(Studio.SheetShortMm)),Pearl,13)];
+        Screen->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(18,0,0,0)[Plate(Sheet)];
+    }
+
     if (bShowReport)
     {
         Screen->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(0,0,18,0)
@@ -535,6 +698,9 @@ void AStudioPawn::DrawInterface()
     if (Studio.SceneId==2) Tab(TEXT("סיור"),6);
     if (Studio.SceneId==0) Tab(TEXT("חומרים"),2);
     if (Studio.SceneId==1) Tab(TEXT("גימורים"),9);
+    if (Studio.SceneId==1) Tab(TEXT("חצר"),11);
+    if (Studio.SceneId==1) Tab(TEXT("מצלמות"),12);
+    if (Studio.SceneId==0) Tab(TEXT("תוכנית"),13);
     if (Studio.SceneId!=2) Tab(TEXT("שירות"),10);
     Tab(TEXT("תאורה"),3);
     if (!Studio.Actions.IsEmpty())

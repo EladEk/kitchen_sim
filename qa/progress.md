@@ -1,3 +1,28 @@
+# Kitchen Sim • Unreal yard / cameras / sheets / stairs • 2026-12-30
+
+## Released source
+
+- Branch `cursor/unreal-yard-cameras-stairs-b27a`, stacked on PR #33 (`cursor/unreal-parity-followup-b27a`).
+- Asset pipeline revision **8**: yard-tagged home parts and collision, `studio.json` yard/camera/kitchen-sheet metadata, tour stair and duplex rectangles.
+- Native UI: חצר (shed/pergola/fence), מצלמות (C1/C2/C3), kitchen plan/elevation sheets, continuous common-stair and duplex-32 height. Version **1.0.4 / 186**.
+- Hebrew fonts remain `EFontLoadingPolicy::LazyLoad`. Web app untouched.
+
+## Verification
+
+- Committed source before checks (`a00cc49`). Regenerated StudioData (`geometry 1 • revision 8`).
+- `node --test scripts/unreal/tour.test.mjs` — 5/5, including stair rects, duplex flights, yard defaults, three cameras and kitchen sheets.
+- `python3 unreal/Tools/build.py --verify` — 8 buildings, **44 unit slots**, 58 furniture kinds, 156 studio overlays, yard/camera/sheet metadata, shed/pergola/fence home tags, 391 door actions.
+- `python3 unreal/Tools/test_build.py` — four launcher tests.
+- `npm test` — 199/199. Web app source untouched.
+- Clean package: `/opt/cursor/artifacts/HomeStudio-UE5.9-Android-Parity-186-Clean.zip` (83,650,559 bytes, SHA-256 `eb9671498ab027398756e095148217061d2763399b2ed07ee06438355a0ff8c7`) includes revision-8 StudioData, `studio.json` yard/camera/kitchen-sheet metadata, and `unreal/PARITY.md`.
+- No UE 5.9 Windows worker connected; APK not packaged.
+
+## Remaining work
+
+- UE 5.9 Windows package for APK 1.0.4 (186) and GitHub prerelease when a worker is available.
+- On-device: Mali mid-range frame time after yard/camera meshes.
+
+---
 # Kitchen Sim • Unreal parity follow-up (doors / map / studio) • 2026-12-30
 
 ## Released source
