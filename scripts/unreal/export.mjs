@@ -19,6 +19,7 @@ import {SOFFIT,OVEN,DRAWER_PITCH,SURVEY} from '../../src/kitchen-production.mjs'
 import {LONG,SHORT,UPPERS,ISLAND_UNITS,COUNTER,WINDOW,DEFAULTS,ROOM,ISLAND,MATERIALS,STONES,getModule} from '../../src/model.mjs';
 import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
+import {tourManifest,tourViews,furnitureCatalog,districtMembers} from './tour.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=join(root,'unreal/Content/StudioData'),art=join(root,'unreal/SourceArt');
@@ -155,19 +156,36 @@ async function apartment() {
 }
 async function building() {
   const group=new T.Group(),resources=[];
-  buildBuildingContext({group,resources,settings,mode:'building'});
-  // The exterior tour uses the envelope and visible service/core architecture.
+  // Walk mode includes traced interiors for 4102. Furniture stays out of the
+  // bake so the APK stays smaller; the native editor places runtime pieces.
+  buildBuildingContext({group,resources,settings,mode:'walk'});
   group.traverse(o=>{
-    if (/interior-wall|building-unit-label/.test(o.userData.part||'')||o.userData.furnitureRender) o.visible=false;
+    const part=o.userData.part||'';
+    // Drop labels, furniture, and service overlays — native overlays come later.
+    if (/building-unit-label|building-apartment-highlight|electrical-|water-|hvac-|safe-vent|annotation|highlight|marker/
+      .test(part)||o.userData.furnitureRender||o.userData.serviceLayer) o.visible=false;
+    if (!o.isMesh) return;
+    const level=o.userData.level??o.userData.buildingFloor;
+    o.userData.exportStorey=Number.isInteger(level)?level:-1;
+    // Only true facade/balcony/roof shells are instanced across the district.
+    o.userData.exportShell=/^building-(facade|balcony|roof|parapet)/.test(part)||/^lobby-entry/.test(part);
   });
-  const [x,y,z]=BUILDING_CENTER;
-  const views=[[37,15,42],[-38,12,38],[-38,16,-37],[37,13,-40],[0,55,4]]
-    .map(([dx,dy,dz],i)=>camera(['חזית','פינה','עורף','צד','גג'][i],[x+dx,y+dy,z+dz],[x,y,z]));
-  await writeMesh('building',collect(group,new Map(),'building'),{actions:[],views,lamps:[]},out,art);
+  const tour=tourManifest();
+  // Door meshes are not yet motion-captured for Unreal; keep door boxes as
+  // permanent walk blockers. Elevator travel teleports between landings.
+  const parts=collect(group,new Map(),'building');
+  await writeMesh('building',parts,{
+    actions:[],
+    views:tourViews(tour),
+    lamps:[],
+    tour,
+    district:districtMembers()
+  },out,art);
   for(const r of resources)r.dispose?.();
+  await writeFile(join(out,'furniture-catalog.json'),JSON.stringify(furnitureCatalog()));
 }
 await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 5\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 6\n');

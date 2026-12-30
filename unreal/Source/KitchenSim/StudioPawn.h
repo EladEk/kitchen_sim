@@ -46,10 +46,15 @@ private:
     int32 Panel = 0;
     int32 FinishGroup = 0;
     int32 ActionPage = 0;
+    int32 FurnitureCategory = 0;
+    int32 SelectedFurniture = INDEX_NONE;
+    int32 ElevatorFloorPick = 0;
+    FString NearbyLiftId;
     bool bStrip = true;
     bool bClean = false;
     bool bWalk = false;
     bool bReady = false;
+    bool bShowMap = false;
     bool bPressed[2] = {false, false};
     bool bMouse = false;
     bool bDragged = false;
@@ -67,6 +72,9 @@ private:
 
     void ChooseScene(int32 Id);
     void TakeView(int32 Index, bool bSnap = false);
+    void GoTour(const FString& DestinationId);
+    void CallElevator();
+    void RideElevator(int32 Floor);
     void Illuminate();
     void Tune(int32 Index);
     void SavePreferences();

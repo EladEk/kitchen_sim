@@ -96,14 +96,68 @@ void AStudioPawn::ChooseScene(int32 Id)
     bReady = SkyFinish && Studio.Load(this,Id);
     if (bReady)
     {
-        Panel = 0; ActionPage = 0;
-        bPressed[0] = bPressed[1] = bMouse = false;
+        Panel = 0; ActionPage = 0; SelectedFurniture = INDEX_NONE; NearbyLiftId.Empty();
+        bPressed[0] = bPressed[1] = bMouse = false; bShowMap = false;
+        Studio.bFurnitureEdit = false;
         TakeView(0,true);
         Illuminate();
         Tune(Quality);
-        ShowMessage(Id == 2 ? TEXT("גרירה לסיבוב  •  צביטה לקירוב") :
+        ShowMessage(Id == 2 ? TEXT("סיור במתחם  •  בחרו דירה או קומה") :
             TEXT("נגיעה לפתיחה  •  גרירה לסיבוב  •  צביטה לקירוב"));
     }
+    DrawInterface();
+}
+
+void AStudioPawn::GoTour(const FString& DestinationId)
+{
+    FVector Eye, Look;
+    if (!Studio.GoToDestination(DestinationId, Eye, Look))
+    {
+        ShowMessage(TEXT("לא נמצא יעד לסיור"));
+        return;
+    }
+    bWalk = true;
+    Destination = Eye;
+    Aim = (Look - Eye).Rotation();
+    Zoom = 0;
+    Pivot = Destination; Angle = Aim; Range = 0;
+    MoveCamera(0);
+    Panel = 0;
+    ShowMessage(TEXT("צד שמאל לתנועה  •  צד ימין למבט  •  מעלית כשמתקרבים"));
+    DrawInterface();
+}
+
+void AStudioPawn::CallElevator()
+{
+    FStudioLift Lift;
+    if (!Studio.NearbyLift(Destination, Lift))
+    {
+        ShowMessage(TEXT("התקרבו לדלת המעלית"));
+        return;
+    }
+    NearbyLiftId = Lift.Id;
+    ElevatorFloorPick = Studio.TourFloor;
+    Panel = 7;
+    ShowMessage(TEXT("בחרו קומה לנסיעה במעלית"));
+    DrawInterface();
+}
+
+void AStudioPawn::RideElevator(int32 Floor)
+{
+    FVector Eye, Look;
+    if (!Studio.RideElevator(NearbyLiftId, Floor, Eye, Look))
+    {
+        ShowMessage(TEXT("לא ניתן לנסוע לקומה זו"));
+        return;
+    }
+    bWalk = true;
+    Destination = Eye;
+    Aim = (Look - Eye).Rotation();
+    Zoom = 0;
+    Pivot = Destination; Angle = Aim; Range = 0;
+    MoveCamera(0);
+    Panel = 0;
+    ShowMessage(FString::Printf(TEXT("קומה %d"), Floor));
     DrawInterface();
 }
 

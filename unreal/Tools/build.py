@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 5"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 6"
 
 
 def current_assets():
@@ -173,6 +173,12 @@ def verify_assets():
             require((ART / (family + suffix + ".jpg")).is_file(), family + suffix)
     for path in ("WoodColour.jpg", "StoneColour.jpg", "FloorColour.png", "RoomProbe.hdr"):
         require((ART / path).stat().st_size > 256, path)
+    catalog = json.loads((DATA / "furniture-catalog.json").read_text(encoding="utf-8"))
+    require(catalog.get("format") == "KitchenSimFurnitureCatalog" and len(catalog.get("kinds", [])) >= 50,
+            "Furniture catalog missing or incomplete")
+    require(len(catalog.get("categories", [])) == 8, "Expected eight furniture categories")
+    print(f"furniture catalog: {len(catalog['kinds'])} kinds, {len(catalog['categories'])} categories")
+
     for scene in ("kitchen", "home", "building"):
         manifest = json.loads((DATA / (scene + ".json")).read_text(encoding="utf-8"))
         require(manifest["format"] == 1 and manifest["stride"] == 48, "Incompatible mesh format")
@@ -180,6 +186,23 @@ def verify_assets():
         actions = verify_actions(manifest)
         if scene == "home":
             check_walk(manifest, actions)
+        if scene == "building":
+            tour = manifest.get("tour") or {}
+            district = manifest.get("district") or tour.get("district") or []
+            require(len(district) == 8, "District must list all eight buildings")
+            require({b["id"] for b in district} ==
+                    {"4102", "4101", "4093", "4092", "4103", "3461", "3471", "4091"},
+                    "Unexpected district building ids")
+            require(tour.get("levels") == 9 and len(tour.get("floors", [])) == 9, "Tour floors incomplete")
+            units = sum(len(f.get("units", [])) for f in tour["floors"])
+            require(units == 43, f"Expected 43 apartment destinations, got {units}")
+            require(tour.get("defaultDestination") == "unit:4:0", "Default tour destination")
+            require(any(d.get("id") == "unit:4:0" for d in tour.get("destinations", [])),
+                    "Missing apartment 4 destination")
+            require(any(part.get("shell") for part in manifest["sections"]),
+                    "Building export needs shell-tagged exterior parts for district copies")
+            print(f"building tour: {len(district)} buildings, {units} units, "
+                  f"{sum(len(f.get('blocks', [])) for f in tour['floors'])} walk blocks")
         if scene == "kitchen":
             require(manifest["paints"] and manifest["stones"] and actions, "Missing kitchen options")
             require({"base", "upper", "stone"} <= {part["role"] for part in manifest["sections"]},
