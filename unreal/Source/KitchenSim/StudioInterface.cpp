@@ -369,34 +369,54 @@ void AStudioPawn::DrawInterface()
     }
     if (Panel==6 && Studio.SceneId==2)
     {
-        // Floor chips, then paged apartment destinations for that floor.
-        for (const FStudioFloor& Floor : Studio.Floors)
+        // Compact floor pager (phones cannot fit nine floor chips on one row),
+        // then the apartments on that floor, plus a one-tap return to unit 4.
+        const FString HomeDest = Studio.DefaultDestination.IsEmpty()
+            ? FString(TEXT("unit:4:0")) : Studio.DefaultDestination;
+        Button(Choices,TEXT("דירה 4"),Studio.ActiveDestination==HomeDest,[this,HomeDest]{
+            GoTour(HomeDest); bShowMap=true;
+        });
+        Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(8)];
+        const int32 FloorCount=Studio.Floors.Num();
+        const int32 FloorPageSize=4;
+        const int32 FloorPages=FMath::Max(1,FMath::DivideAndRoundUp(FloorCount,FloorPageSize));
+        const int32 FirstFloor=FMath::Clamp((Studio.TourFloor/FloorPageSize)*FloorPageSize,0,FMath::Max(0,FloorCount-1));
+        if (FloorPages>1) Button(Choices,TEXT("קומות −"),false,[this,FloorPageSize]{
+            Studio.SetTourFloor(FMath::Max(0,Studio.TourFloor-FloorPageSize));
+            ActionPage=1; DrawInterface();
+        });
+        for (int32 I=FirstFloor; I<FMath::Min(FloorCount,FirstFloor+FloorPageSize); ++I)
         {
-            Button(Choices,Floor.Label,Studio.TourFloor==Floor.Level && ActionPage==0,[this,Level=Floor.Level]{
+            const FStudioFloor& Floor=Studio.Floors[I];
+            Button(Choices,Floor.Label,Studio.TourFloor==Floor.Level,[this,Level=Floor.Level]{
                 Studio.SetTourFloor(Level); ActionPage=1; DrawInterface();
             });
         }
-        if (ActionPage>0)
+        if (FloorPages>1) Button(Choices,TEXT("קומות +"),false,[this,FloorPageSize,FloorCount]{
+            Studio.SetTourFloor(FMath::Min(FloorCount-1,Studio.TourFloor+FloorPageSize));
+            ActionPage=1; DrawInterface();
+        });
+        Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(10)];
+        TArray<const FStudioDestination*> Page;
+        for (const FStudioDestination& Dest : Studio.Destinations)
+            if (Dest.Floor==Studio.TourFloor && Dest.Unit>0) Page.Add(&Dest);
+        const int32 PageSize=4;
+        const int32 Pages=FMath::Max(1,FMath::DivideAndRoundUp(Page.Num(),PageSize));
+        if (ActionPage<1) ActionPage=1;
+        const int32 PageIndex=FMath::Clamp(ActionPage-1,0,Pages-1);
+        if (Pages>1) Button(Choices,TEXT("הקודם"),false,[this,Pages,PageIndex]{
+            ActionPage=1+((PageIndex+Pages-1)%Pages); DrawInterface();
+        });
+        for (int32 I=PageSize*PageIndex; I<FMath::Min(Page.Num(),PageSize*(PageIndex+1)); ++I)
         {
-            Choices->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(10)];
-            TArray<const FStudioDestination*> Page;
-            for (const FStudioDestination& Dest : Studio.Destinations)
-                if (Dest.Floor==Studio.TourFloor) Page.Add(&Dest);
-            const int32 PageSize=4;
-            const int32 Pages=FMath::Max(1,FMath::DivideAndRoundUp(Page.Num(),PageSize));
-            const int32 PageIndex=FMath::Clamp(ActionPage-1,0,Pages-1);
-            if (Pages>1) Button(Choices,TEXT("הקודם"),false,[this,Pages,PageIndex]{
-                ActionPage=1+((PageIndex+Pages-1)%Pages); DrawInterface();
-            });
-            for (int32 I=PageSize*PageIndex; I<FMath::Min(Page.Num(),PageSize*(PageIndex+1)); ++I)
-            {
-                const FString Id=Page[I]->Id;
-                Button(Choices,Page[I]->Label,Studio.ActiveDestination==Id,[this,Id]{GoTour(Id);});
-            }
-            if (Pages>1) Button(Choices,TEXT("הבא"),false,[this,Pages,PageIndex]{
-                ActionPage=1+((PageIndex+1)%Pages); DrawInterface();
+            const FString Id=Page[I]->Id;
+            Button(Choices,Page[I]->Label,Studio.ActiveDestination==Id,[this,Id]{
+                GoTour(Id); bShowMap=true;
             });
         }
+        if (Pages>1) Button(Choices,TEXT("הבא"),false,[this,Pages,PageIndex]{
+            ActionPage=1+((PageIndex+1)%Pages); DrawInterface();
+        });
     }
     if (Panel==7 && Studio.SceneId==2)
     {
@@ -695,7 +715,25 @@ void AStudioPawn::DrawInterface()
         });
     };
     Tab(TEXT("מבטים"),1);
-    if (Studio.SceneId==2) Tab(TEXT("סיור"),6);
+    if (Studio.SceneId==2)
+    {
+        // סיור must enter the walk tour immediately. Opening only a floor chip
+        // row was unusable on phones; default destination is Elad's apartment 4.
+        StudioUI::Button(Tools,TEXT("סיור"),bWalk || Panel==6,[this]{
+            if (bWalk)
+            {
+                ActionPage=1; Panel=Panel==6?0:6;
+                if (Panel!=8) Studio.bFurnitureEdit=false;
+                Notice.Empty(); DrawInterface();
+                return;
+            }
+            const FString Dest = Studio.DefaultDestination.IsEmpty()
+                ? FString(TEXT("unit:4:0")) : Studio.DefaultDestination;
+            GoTour(Dest);
+            bShowMap=true;
+            ShowMessage(TEXT("צד שמאל לתנועה  •  צד ימין למבט  •  מפה ומעלית למעלה"));
+        });
+    }
     if (Studio.SceneId==0) Tab(TEXT("חומרים"),2);
     if (Studio.SceneId==1) Tab(TEXT("גימורים"),9);
     if (Studio.SceneId==1) Tab(TEXT("חצר"),11);

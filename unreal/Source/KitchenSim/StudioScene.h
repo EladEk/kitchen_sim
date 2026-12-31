@@ -1,9 +1,9 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "ProceduralMeshComponent.h"
 
 class AActor;
 class UMaterialInstanceDynamic;
-class UProceduralMeshComponent;
 class USpotLightComponent;
 
 struct FStudioView
@@ -160,6 +160,20 @@ struct FStudioFurnitureItem
     UMaterialInstanceDynamic* Finish = nullptr;
 };
 
+struct FStudioFurniturePart
+{
+    FString Family;
+    FLinearColor Colour = FLinearColor(.72f,.62f,.48f);
+    float Roughness = .55f;
+    float Metallic = 0.f;
+    FProcMeshSection Section;
+};
+
+struct FStudioFurnitureModel
+{
+    TArray<FStudioFurniturePart> Parts;
+};
+
 struct FStudioOverlay
 {
     FString Id, Label, Kind, Layer, Room;
@@ -292,6 +306,7 @@ public:
     bool RideElevator(const FString& LiftId, int32 Floor, FVector& OutEye, FVector& OutLook);
     void RefreshFloorVisibility();
     bool LoadFurnitureCatalog();
+    bool LoadFurnitureLibrary();
     bool LoadFurnitureLayout(const FString& ScopeKey);
     bool SaveFurnitureLayout(const FString& ScopeKey) const;
     FString AddFurniture(AActor* Owner, const FString& KindId, const FVector& At);
@@ -348,7 +363,14 @@ private:
     void SpawnDistrictShells();
     void ClearFurnitureMeshes();
     void RebuildFurnitureMesh(FStudioFurnitureItem& Item);
+    bool BuildLibraryFurnitureMesh(FStudioFurnitureItem& Item);
+    void BuildDimensionedFurnitureMesh(FStudioFurnitureItem& Item);
+    void AddFurnitureBox(UProceduralMeshComponent* Mesh, int32 Section,
+        const FVector& Centre, const FVector& Size, const FLinearColor& Tint,
+        const FString& Family, float Rough, float Metal);
     const FStudioFloor* CurrentFloor() const;
+    TMap<FString, FStudioFurnitureModel> FurnitureModels;
+    TMap<FString, FString> FurnitureModelMap;
     TArray<TArray<FStudioFurnitureItem>> UndoStack, RedoStack;
     void ClearOverlays();
     TArray<FStudioFurnitureItem> SnapshotFurniture() const;

@@ -63,6 +63,15 @@ void AStudioPawn::TouchDown(ETouchIndex::Type Which,FVector Position)
     bPressed[I]=true;
     Finger[I]=FVector2D(Position.X,Position.Y);
     if (I==0) { StartPoint=Finger[0]; bDragged=false; }
+    // Touches that begin on the Slate chrome must not become orbit/stick drags.
+    if (I==0)
+    {
+        APlayerController* SizePC=Cast<APlayerController>(GetController());
+        int32 Width=0,Height=0;
+        if (SizePC) SizePC->GetViewportSize(Width,Height);
+        if (Height>0 && (Position.Y<Height*.16f || Position.Y>Height*.78f))
+            bPressed[0]=false;
+    }
     if (bPressed[0] && bPressed[1]) { bDragged=true; Travel=FVector2D::ZeroVector; bFurnitureDrag=false; }
     if (I==0 && Studio.bFurnitureEdit)
     {

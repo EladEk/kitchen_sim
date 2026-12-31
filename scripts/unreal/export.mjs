@@ -21,10 +21,11 @@ import {OPENINGS,OPENING_IDS} from '../../src/openings.mjs';
 import {captureMotion,collect,writeMesh,ue} from './geometry.mjs';
 import {tourManifest,tourViews,furnitureCatalog,districtMembers} from './tour.mjs';
 import {studioManifest,floorMaps,collectDoorBindings} from './studio.mjs';
+import {writeFurnitureLibrary} from './furniture.mjs';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const out=join(root,'unreal/Content/StudioData'),art=join(root,'unreal/SourceArt');
-for (const dir of [out,art]) await mkdir(dir,{recursive:true});
+for (const dir of [out,art,join(out,'furniture-layouts')]) await mkdir(dir,{recursive:true});
 await rm(join(out,'version.txt'),{force:true});
 
 // Preserve the exact embedded texture assigned by GLTFLoader. Translate WebP
@@ -204,9 +205,10 @@ async function building() {
   for(const r of resources)r.dispose?.();
   await writeFile(join(out,'furniture-catalog.json'),JSON.stringify(furnitureCatalog()));
   await writeFile(join(out,'studio.json'),JSON.stringify(studioManifest()));
+  await writeFurnitureLibrary(out);
 }
 await kitchen();
 await apartment();
 await building();
 unbind();
-await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 8\n');
+await writeFile(join(out,'version.txt'),'Kitchen Sim UE5.9 • geometry 1 • revision 9\n');
