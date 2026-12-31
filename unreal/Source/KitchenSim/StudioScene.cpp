@@ -385,6 +385,11 @@ bool FStudioScene::Load(AActor* Owner, int32 Id)
         LoadStudio();
         RefreshNamedLayouts();
     }
+    if (Id==1)
+    {
+        LoadFurnitureCatalog();
+        LoadFurnitureLayout(FurnitureScopeKey());
+    }
     return !Parts.IsEmpty() && !Views.IsEmpty();
 }
 
@@ -426,6 +431,23 @@ bool FStudioScene::ApplyFinishes(int32 Lighting, bool bStrip)
         const FLinearColor Glow = P.Glow == TEXT("lamp") ? FLinearColor(2.4,1.85,1.25) :
             P.Glow == TEXT("strip") ? Warm * 3.2f : FLinearColor::Black;
         P.Finish->SetVectorParameterValue(TEXT("Glow"), Glow);
+    }
+    // District shells copy geometry before finishes exist, so they keep the
+    // default WorldGridMaterial unless we push the finished MIDs onto them.
+    int32 ShellIndex = 0;
+    for (const FStudioDistrictBuilding& Building : District)
+    {
+        if (Building.bPrimary) continue;
+        for (const FStudioPart& Template : ShellTemplates)
+        {
+            if (!DistrictShells.IsValidIndex(ShellIndex)) break;
+            if (Template.Mesh)
+            {
+                if (UMaterialInterface* Mat = Template.Mesh->GetMaterial(0))
+                    DistrictShells[ShellIndex]->SetMaterial(0, Mat);
+            }
+            ++ShellIndex;
+        }
     }
     for (USpotLightComponent* Lamp : Lamps)
     {
@@ -734,11 +756,52 @@ bool FStudioScene::LoadFurnitureCatalog()
         Kind.BaseCm = K->GetNumberField(TEXT("base"));
         Kind.MinDepthCm = K->GetNumberField(TEXT("minDepth"));
     }
+    LoadFurnitureLibrary();
     return !FurnitureCatalog.IsEmpty();
+}
+
+bool FStudioScene::LoadFurnitureLibrary()
+{
+    using namespace StudioReader;
+    FurnitureModels.Reset();
+    FurnitureModelMap.Reset();
+    const FString ManifestPath = FPaths::ProjectContentDir() / TEXT("StudioData/furniture-library.json");
+    const FString MeshPath = FPaths::ProjectContentDir() / TEXT("StudioData/furniture-library.mesh");
+    FString Json;
+    TArray<uint8> Data;
+    FObject Root;
+    if (!FFileHelper::LoadFileToString(Json, *ManifestPath) ||
+        !FFileHelper::LoadFileToArray(Data, *MeshPath) ||
+        !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid() ||
+        Root->GetStringField(TEXT("format")) != TEXT("KitchenSimFurnitureLibrary"))
+        return false;
+    if (Root->HasField(TEXT("map")))
+    {
+        const FObject Map = Root->GetObjectField(TEXT("map"));
+        for (const auto& Pair : Map->Values)
+            FurnitureModelMap.Add(FString(Pair.Key), Pair.Value->AsString());
+    }
+    const FObject Models = Root->GetObjectField(TEXT("models"));
+    for (const auto& Pair : Models->Values)
+    {
+        FStudioFurnitureModel& Model = FurnitureModels.Add(FString(Pair.Key));
+        for (const auto& PartValue : Pair.Value->AsArray())
+        {
+            const FObject PartJson = PartValue->AsObject();
+            FStudioFurniturePart& Part = Model.Parts.AddDefaulted_GetRef();
+            Part.Family = PartJson->GetStringField(TEXT("family"));
+            Part.Colour = Colour(PartJson);
+            Part.Roughness = PartJson->HasField(TEXT("roughness")) ? PartJson->GetNumberField(TEXT("roughness")) : .55;
+            Part.Metallic = PartJson->HasField(TEXT("metallic")) ? PartJson->GetNumberField(TEXT("metallic")) : 0;
+            if (!ReadMesh(PartJson, Data, Part.Section)) return false;
+        }
+    }
+    return !FurnitureModels.IsEmpty();
 }
 
 FString FStudioScene::FurnitureScopeKey() const
 {
+    if (SceneId == 1) return TEXT("home");
     const int32 Unit = ActiveUnit > 0 ? ActiveUnit : 4;
     return FString::Printf(TEXT("4102:%d:%d"), TourFloor, Unit);
 }
@@ -748,12 +811,21 @@ bool FStudioScene::LoadFurnitureLayout(const FString& ScopeKey)
     ClearFurnitureMeshes();
     Furniture.Reset();
     if (!Host) return false;
-    const FString Path = FPaths::ProjectSavedDir() / TEXT("Furniture") / (ScopeKey + TEXT(".json"));
+    FString Path = FPaths::ProjectSavedDir() / TEXT("Furniture") / (ScopeKey + TEXT(".json"));
     FString Json;
     TSharedPtr<FJsonObject> Root;
     if (!FFileHelper::LoadFileToString(Json, *Path) ||
         !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
-        return false;
+    {
+        // Ship the web default layout for apartment 4 / home so the first tour
+        // is not an empty shell of placeholder boxes.
+        FString Packaged = ScopeKey;
+        Packaged.ReplaceInline(TEXT(":"), TEXT("__"));
+        Path = FPaths::ProjectContentDir() / TEXT("StudioData/furniture-layouts") / (Packaged + TEXT(".json"));
+        if (!FFileHelper::LoadFileToString(Json, *Path) ||
+            !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Json), Root) || !Root.IsValid())
+            return false;
+    }
     for (const auto& Value : Root->GetArrayField(TEXT("items")))
     {
         const TSharedPtr<FJsonObject> I = Value->AsObject();
@@ -803,6 +875,140 @@ bool FStudioScene::SaveFurnitureLayout(const FString& ScopeKey) const
     return FFileHelper::SaveStringToFile(Json, *(Dir / (ScopeKey + TEXT(".json"))));
 }
 
+void FStudioScene::AddFurnitureBox(UProceduralMeshComponent* Mesh, int32 Section,
+    const FVector& Centre, const FVector& Size, const FLinearColor& Tint,
+    const FString& Family, float Rough, float Metal)
+{
+    const FVector Half = Size * .5f;
+    TArray<FVector> V = {
+        Centre+FVector(-Half.X,-Half.Y,-Half.Z), Centre+FVector(Half.X,-Half.Y,-Half.Z),
+        Centre+FVector(Half.X,Half.Y,-Half.Z), Centre+FVector(-Half.X,Half.Y,-Half.Z),
+        Centre+FVector(-Half.X,-Half.Y,Half.Z), Centre+FVector(Half.X,-Half.Y,Half.Z),
+        Centre+FVector(Half.X,Half.Y,Half.Z), Centre+FVector(-Half.X,Half.Y,Half.Z)
+    };
+    TArray<int32> Tri = {
+        0,2,1, 0,3,2, 4,5,6, 4,6,7,
+        0,1,5, 0,5,4, 1,2,6, 1,6,5,
+        2,3,7, 2,7,6, 3,0,4, 3,4,7
+    };
+    TArray<FVector> Normals; Normals.Init(FVector::UpVector, V.Num());
+    TArray<FVector2D> UV; for (const FVector& P : V) UV.Add(FVector2D(P.X/100.f,P.Y/100.f));
+    TArray<FProcMeshTangent> Tangents; Tangents.Init(FProcMeshTangent(1,0,0), V.Num());
+    TArray<FColor> Colours; Colours.Init(Tint.ToFColor(true), V.Num());
+    Mesh->CreateMeshSection(Section, V, Tri, Normals, UV, Colours, Tangents, false);
+    const FString Asset = TEXT("/Game/StudioGenerated/M_") + Family + TEXT(".M_") + Family;
+    UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, *Asset);
+    if (!Parent) Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_plain.M_plain"));
+    if (!Parent) return;
+    UMaterialInstanceDynamic* Finish = UMaterialInstanceDynamic::Create(Parent, Mesh);
+    Finish->SetVectorParameterValue(TEXT("Tint"), Tint);
+    Finish->SetScalarParameterValue(TEXT("Rough"), Rough);
+    Finish->SetScalarParameterValue(TEXT("Metal"), Metal);
+    Mesh->SetMaterial(Section, Finish);
+}
+
+bool FStudioScene::BuildLibraryFurnitureMesh(FStudioFurnitureItem& Item)
+{
+    const FString* ModelName = FurnitureModelMap.Find(Item.Kind);
+    const FStudioFurnitureModel* Model = ModelName ? FurnitureModels.Find(*ModelName) : FurnitureModels.Find(Item.Kind);
+    if (!Model || Model->Parts.IsEmpty()) return false;
+    const FVector Scale(Item.W/100.f, Item.D/100.f, Item.H/100.f);
+    for (int32 I=0; I<Model->Parts.Num(); ++I)
+    {
+        const FStudioFurniturePart& Part = Model->Parts[I];
+        FProcMeshSection Section = Part.Section;
+        for (FProcMeshVertex& V : Section.ProcVertexBuffer)
+        {
+            V.Position *= Scale;
+            V.Normal = (V.Normal * Scale).GetSafeNormal();
+        }
+        Section.SectionLocalBox = FBox(ForceInit);
+        for (const FProcMeshVertex& V : Section.ProcVertexBuffer) Section.SectionLocalBox += V.Position;
+        Item.Mesh->SetProcMeshSection(I, Section);
+        FString Family = Part.Family;
+        if (!Family.StartsWith(TEXT("scan"))) Family = TEXT("wood");
+        const FString Asset = TEXT("/Game/StudioGenerated/M_") + Family + TEXT(".M_") + Family;
+        UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, *Asset);
+        if (!Parent) Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_wood.M_wood"));
+        if (!Parent) continue;
+        UMaterialInstanceDynamic* Finish = UMaterialInstanceDynamic::Create(Parent, Item.Mesh);
+        Finish->SetVectorParameterValue(TEXT("Tint"), Part.Colour);
+        Finish->SetScalarParameterValue(TEXT("Rough"), Part.Roughness);
+        Finish->SetScalarParameterValue(TEXT("Metal"), Part.Metallic);
+        Item.Mesh->SetMaterial(I, Finish);
+        if (I==0) Item.Finish = Finish;
+    }
+    return true;
+}
+
+void FStudioScene::BuildDimensionedFurnitureMesh(FStudioFurnitureItem& Item)
+{
+    auto Box=[&](int32 Section, float X, float Y, float Z, float W, float D, float H,
+        FLinearColor Tint, const TCHAR* Family=TEXT("wood"), float Rough=.55f, float Metal=0.f)
+    {
+        AddFurnitureBox(Item.Mesh, Section, FVector(X,Y,Z), FVector(W,D,H), Tint, Family, Rough, Metal);
+    };
+    const FLinearColor Wood(.72f,.62f,.48f), Fabric(.55f,.52f,.46f), Linen(.92f,.90f,.86f),
+        Paint(.88f,.86f,.82f), Screen(.08f,.10f,.11f), MetalTint(.45f,.48f,.47f);
+    int32 S=0;
+    if (Item.Kind==TEXT("sofa") || Item.Kind==TEXT("loveseat") || Item.Kind==TEXT("armchair"))
+    {
+        const float Arm=FMath::Min(16.f,Item.W*.12f);
+        Box(S++,0,0,Item.H*.22f,Item.W,Item.D,Item.H*.30f,Wood);
+        Box(S++,0,Item.D*.04f,Item.H*.46f,Item.W-Arm*2,Item.D*.8f,Item.H*.20f,Fabric,TEXT("plain"),.85f);
+        Box(S++,0,-Item.D*.39f,Item.H*.70f,Item.W-Arm*2,Item.D*.22f,Item.H*.60f,Fabric,TEXT("plain"),.85f);
+        Box(S++,-(Item.W-Arm)*.5f,0,Item.H*.51f,Arm,Item.D,Item.H*.48f,Fabric,TEXT("plain"),.85f);
+        Box(S++,(Item.W-Arm)*.5f,0,Item.H*.51f,Arm,Item.D,Item.H*.48f,Fabric,TEXT("plain"),.85f);
+    }
+    else if (Item.Kind==TEXT("bed") || Item.Kind==TEXT("double_bed") || Item.Kind==TEXT("daybed"))
+    {
+        const float Head=FMath::Min(9.f,Item.D*.08f), Platform=Item.H*.22f, BaseD=Item.D-Head;
+        Box(S++,0,Head*.5f,Platform*.7f,Item.W,BaseD,Platform,Wood);
+        Box(S++,0,-(Item.D-Head)*.5f,Item.H*.5f,Item.W,Head,Item.H,Wood);
+        Box(S++,0,Head*.5f,Item.H*.34f,Item.W*.97f,BaseD*.98f,Item.H*.24f,Linen,TEXT("plain"),.8f);
+        Box(S++,0,Item.D*.10f,Item.H*.48f,Item.W*.98f,BaseD*.76f,Item.H*.08f,Linen,TEXT("plain"),.8f);
+    }
+    else if (Item.Kind==TEXT("coffee") || Item.Kind==TEXT("side_table") || Item.Kind==TEXT("dining")
+        || Item.Kind==TEXT("desk") || Item.Kind==TEXT("console_table") || Item.Kind==TEXT("bench"))
+    {
+        const float Board=FMath::Min(2.5f,Item.H*.08f), Feet=FMath::Min(6.f,Item.W*.08f);
+        Box(S++,0,0,Item.H-Board*.5f,Item.W,Item.D,Board,Wood);
+        for (int32 SX : {-1,1}) for (int32 SY : {-1,1})
+            Box(S++,SX*(Item.W-Feet)*.41f,SY*(Item.D-Feet)*.41f,(Item.H-Board)*.5f,Feet,Feet,Item.H-Board,MetalTint,TEXT("plain"),.35f,.55f);
+        if (Item.Kind==TEXT("desk"))
+            Box(S++,Item.W*.29f,-Item.D*.04f,Item.H*.62f,Item.W*.32f,Item.D*.8f,Item.H*.66f,Paint,TEXT("plain"),.45f);
+    }
+    else if (Item.Kind==TEXT("wardrobe") || Item.Kind==TEXT("shoe_cabinet") || Item.Kind==TEXT("kitchen_tall")
+        || Item.Kind==TEXT("kitchen_wall") || Item.Kind==TEXT("kitchen_base") || Item.Kind==TEXT("sideboard")
+        || Item.Kind==TEXT("dresser") || Item.Kind==TEXT("nightstand") || Item.Kind==TEXT("tv_console")
+        || Item.Kind==TEXT("storage_bench") || Item.Kind==TEXT("bookcase") || Item.Kind==TEXT("cube_storage"))
+    {
+        Box(S++,0,0,Item.H*.5f,Item.W,Item.D,Item.H,Wood);
+        Box(S++,0,Item.D*.48f,Item.H*.5f,Item.W*.96f,FMath::Min(2.f,Item.D*.08f),Item.H*.94f,Paint,TEXT("plain"),.4f);
+    }
+    else if (Item.Kind==TEXT("media") || Item.Kind==TEXT("tv_stand") || Item.Kind==TEXT("tv_wall"))
+    {
+        if (Item.Kind!=TEXT("tv_wall"))
+            Box(S++,0,0,Item.H*.17f,Item.W,Item.D,Item.H*.34f,Wood);
+        Box(S++,0,-Item.D*.1f,Item.H*.69f,Item.W*.86f,FMath::Min(5.f,Item.D*.12f),Item.H*.62f,Screen,TEXT("plain"),.2f,.15f);
+    }
+    else if (Item.Kind==TEXT("plant") || Item.Kind==TEXT("succulent"))
+    {
+        Box(S++,0,0,Item.H*.15f,Item.W*.55f,Item.D*.55f,Item.H*.3f,Paint,TEXT("plain"),.55f);
+        Box(S++,0,0,Item.H*.64f,Item.W,Item.D,Item.H*.7f,FLinearColor(.35f,.48f,.32f),TEXT("plain"),.9f);
+    }
+    else if (Item.Kind==TEXT("rug"))
+        Box(S++,0,0,FMath::Min(1.5f,Item.H)*.5f,Item.W,Item.D,FMath::Min(1.5f,Item.H),Linen,TEXT("plain"),.9f);
+    else if (Item.Kind==TEXT("fridge") || Item.Kind==TEXT("oven") || Item.Kind==TEXT("washer")
+        || Item.Kind==TEXT("dishwasher"))
+    {
+        Box(S++,0,0,Item.H*.5f,Item.W,Item.D,Item.H,Paint,TEXT("plain"),.4f);
+        Box(S++,0,Item.D*.48f,Item.H*.5f,Item.W*.96f,FMath::Min(2.f,Item.D*.1f),Item.H*.96f,MetalTint,TEXT("plain"),.3f,.6f);
+    }
+    else
+        Box(S++,0,0,Item.H*.5f,Item.W,Item.D,Item.H,Wood);
+}
+
 void FStudioScene::RebuildFurnitureMesh(FStudioFurnitureItem& Item)
 {
     if (!Host) return;
@@ -812,31 +1018,12 @@ void FStudioScene::RebuildFurnitureMesh(FStudioFurnitureItem& Item)
     Item.Mesh->SetupAttachment(Host->GetRootComponent());
     Item.Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Item.Mesh->SetCastShadow(true);
-    const FVector Half(Item.W*.5f, Item.D*.5f, Item.H*.5f);
-    TArray<FVector> V = {
-        {-Half.X,-Half.Y,-Half.Z},{Half.X,-Half.Y,-Half.Z},{Half.X,Half.Y,-Half.Z},{-Half.X,Half.Y,-Half.Z},
-        {-Half.X,-Half.Y,Half.Z},{Half.X,-Half.Y,Half.Z},{Half.X,Half.Y,Half.Z},{-Half.X,Half.Y,Half.Z}
-    };
-    TArray<int32> Tri = {
-        0,2,1, 0,3,2, 4,5,6, 4,6,7,
-        0,1,5, 0,5,4, 1,2,6, 1,6,5,
-        2,3,7, 2,7,6, 3,0,4, 3,4,7
-    };
-    TArray<FVector> Normals; Normals.Init(FVector::UpVector, V.Num());
-    TArray<FVector2D> UV; for (int32 I=0;I<V.Num();++I) UV.Add(FVector2D(V[I].X/100.f,V[I].Y/100.f));
-    TArray<FProcMeshTangent> Tangents; Tangents.Init(FProcMeshTangent(1,0,0), V.Num());
-    TArray<FColor> Colours; Colours.Init(FColor(220,210,195), V.Num());
-    Item.Mesh->CreateMeshSection(0, V, Tri, Normals, UV, Colours, Tangents, false);
-    UMaterialInterface* Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_wood.M_wood"));
-    if (!Parent) Parent = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/StudioGenerated/M_plain.M_plain"));
-    if (Parent)
-    {
-        Item.Finish = UMaterialInstanceDynamic::Create(Parent, Item.Mesh);
-        Item.Finish->SetVectorParameterValue(TEXT("Tint"), FLinearColor(.72f,.62f,.48f));
-        Item.Mesh->SetMaterial(0, Item.Finish);
-    }
+    if (!BuildLibraryFurnitureMesh(Item))
+        BuildDimensionedFurnitureMesh(Item);
     const FStudioFloor* Floor = CurrentFloor();
-    const float Z = (Floor ? Floor->Elevation : 0.f) + Item.H * .5f + Item.Position.Z;
+    const float Base = SceneId==1 ? 0.f : (Floor ? Floor->Elevation : 0.f);
+    // Library/dimensioned meshes sit on their local Z=0 feet, not centred.
+    const float Z = Base + Item.Position.Z;
     Item.Mesh->SetRelativeLocationAndRotation(FVector(Item.Position.X, Item.Position.Y, Z),
         FRotator(0, Item.YawDegrees, 0));
     Item.Mesh->RegisterComponent();

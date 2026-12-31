@@ -18,7 +18,7 @@ UPROJECT = PROJECT / "KitchenSim.uproject"
 DATA = PROJECT / "Content" / "StudioData"
 ART = PROJECT / "SourceArt"
 WIN = platform.system() == "Windows"
-ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 8"
+ASSET_VERSION = "Kitchen Sim UE5.9 • geometry 1 • revision 9"
 
 
 def current_assets():
@@ -178,6 +178,16 @@ def verify_assets():
             "Furniture catalog missing or incomplete")
     require(len(catalog.get("categories", [])) == 8, "Expected eight furniture categories")
     print(f"furniture catalog: {len(catalog['kinds'])} kinds, {len(catalog['categories'])} categories")
+    library = json.loads((DATA / "furniture-library.json").read_text(encoding="utf-8"))
+    require(library.get("format") == "KitchenSimFurnitureLibrary" and library.get("models"),
+            "Furniture GLB library missing")
+    require((DATA / "furniture-library.mesh").stat().st_size > 1024, "Furniture library mesh missing")
+    for scope in ("4102__0__4.json", "home.json"):
+        layout = json.loads((DATA / "furniture-layouts" / scope).read_text(encoding="utf-8"))
+        require(layout.get("format") == "KitchenSimFurnitureLayout" and len(layout.get("items", [])) >= 8,
+                "Default furniture layout missing: " + scope)
+    print(f"furniture library: {len(library['models'])} GLB models, "
+          f"{len(json.loads((DATA / 'furniture-layouts' / 'home.json').read_text(encoding='utf-8'))['items'])} default pieces")
     studio = json.loads((DATA / "studio.json").read_text(encoding="utf-8"))
     require(studio.get("format") == "KitchenSimStudio" and studio.get("overlays") and studio.get("rooms"),
             "Studio overlay/finish manifest missing")
